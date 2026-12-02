@@ -1,8 +1,8 @@
 # 2328 Wallet CLI and MCP Server
 
-An installable Bun CLI and MCP interface for a 2328 merchant account. Running `2328` opens an interactive terminal menu; `2328 --mcp` exposes the same account to a local MCP client over stdio; `2328 --serve` starts the hosted OAuth-enabled Streamable HTTP service.
+An installable Bun CLI and MCP interface for 2328. Running `2328` opens an interactive terminal menu; `2328 --mcp` exposes a connected merchant account over stdio; `2328 --docs-mcp` exposes the public read-only documentation MCP over stdio; `2328 --serve` starts the hosted Streamable HTTP service with both the OAuth-protected wallet MCP (`/mcp`) and the public unauthenticated documentation MCP (`/doc`).
 
-The implementation follows the live [2328 API documentation](https://doc.2328.io/llms.txt). Decimal amounts remain strings from input to the upstream API.
+The implementation follows the live [2328 API documentation](https://2328.io/llms.txt). Decimal amounts remain strings from input to the upstream API.
 
 ## Capabilities
 
@@ -18,6 +18,33 @@ The implementation follows the live [2328 API documentation](https://doc.2328.io
 Payout and conversion execution are split into prepare/confirm calls. The preparation is encrypted, bound to one connection and short-lived. A client must show the quote and obtain the exact confirmation string before execution.
 
 The MCP also publishes `wallet2328://safety` and `wallet2328://capabilities` resources so an agent can retrieve settlement rules and the scopes actually approved for its connection.
+
+## Public Documentation MCP
+
+The server also exposes a public, read-only documentation MCP with no authorization required:
+
+- Hosted endpoint: `https://mcp.2328.io/doc` (`DOCS_MCP_PATH=/doc`)
+- Local stdio: `2328 --docs-mcp` (no API keys required)
+
+| Surface | Items |
+|---|---|
+| Tools | `list_docs`, `search_docs`, `get_doc`, `get_integration_guide` |
+| Resources | `docs://2328/index`, `docs://2328/en/full`, `docs://2328/{locale}/{slug}` (20 locales) |
+| Prompts | `integrate-2328`, `review-2328-integration` |
+
+Generic remote configuration for documentation-only integration help:
+
+```json
+{
+  "mcpServers": {
+    "2328-docs": {
+      "url": "https://mcp.2328.io/doc"
+    }
+  }
+}
+```
+
+To refresh the bundled documentation snapshot from the `doc` repository, run `bun run sync:docs` (override source path via `DOCS_SOURCE_DIR`).
 
 ## Install the CLI
 
@@ -82,7 +109,12 @@ If the payout key is absent, payout scopes are omitted from the local principal.
 
 The hosted mode uses OAuth Authorization Code with PKCE, short-lived encrypted access tokens and rotating refresh tokens. Ordinary read-only scopes are selected by default; payout, management and money-moving scopes require separate selection.
 
-The production endpoint is `https://mcp.2328.io/mcp`. The dedicated-server deployment terminates TLS in Caddy and keeps both the MCP application and Redis off the public host network.
+The production endpoints are:
+
+- `https://mcp.2328.io/mcp` — OAuth-protected merchant wallet MCP
+- `https://mcp.2328.io/doc` — public read-only documentation MCP (no authorization required)
+
+The dedicated-server deployment terminates TLS in Caddy and keeps both the MCP application and Redis off the public host network.
 
 Production deployment:
 
@@ -117,8 +149,9 @@ The installable plugin package is in [`plugins/2328-wallet`](plugins/2328-wallet
 
 ```text
 2328                              interactive terminal account menu
-2328 --mcp [--profile NAME]       local MCP over stdio
-2328 --serve                      hosted OAuth MCP service
+2328 --mcp [--profile NAME]       local wallet MCP over stdio
+2328 --docs-mcp                   local documentation MCP over stdio (no credentials)
+2328 --serve                      hosted HTTP service (/mcp with OAuth + public /doc)
 2328 --help
 2328 --version
 ```

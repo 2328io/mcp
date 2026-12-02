@@ -144,7 +144,7 @@ export class ProfileStore {
     try {
       rawSecret = await this.secrets.get(profile.name);
     } catch (error) {
-      throw new Error(`Cannot access the operating system credential store: ${error instanceof Error ? error.message : "unknown error"}`);
+      throw new Error(`Cannot access the operating system credential store: ${error instanceof Error ? error.message : "unknown error"}`, { cause: error });
     }
     if (!rawSecret) throw new Error(`Credentials for profile '${profile.name}' are missing from the operating system credential store`);
     const secret = secretSchema.parse(JSON.parse(rawSecret));
@@ -167,7 +167,7 @@ export class ProfileStore {
       if (error instanceof Error && "code" in error && error.code === "ENOENT") {
         return { version: 1, profiles: [] };
       }
-      throw new Error(`Cannot read 2328 CLI configuration: ${error instanceof Error ? error.message : "unknown error"}`);
+      throw new Error(`Cannot read 2328 CLI configuration: ${error instanceof Error ? error.message : "unknown error"}`, { cause: error });
     }
   }
 

@@ -1,0 +1,805 @@
+[
+  {
+    "slug": "general",
+    "locale": "vi",
+    "title": "Thông tin chung",
+    "description": "Đặc tả kỹ thuật để tích hợp xử lý thanh toán và rút tiền tiền điện tử với 2328.io.",
+    "headings": [
+      {
+        "level": 2,
+        "text": "Bắt đầu",
+        "slug": "getting-started"
+      },
+      {
+        "level": 2,
+        "text": "Base URL",
+        "slug": "base-url"
+      },
+      {
+        "level": 2,
+        "text": "Bạn có thể làm gì",
+        "slug": "what-you-can-do"
+      },
+      {
+        "level": 2,
+        "text": "Giới hạn tần suất",
+        "slug": "rate-limits"
+      },
+      {
+        "level": 2,
+        "text": "Chọn mẫu tích hợp phù hợp",
+        "slug": "choose-the-right-integration-pattern"
+      },
+      {
+        "level": 2,
+        "text": "Các bất biến tích hợp",
+        "slug": "integration-invariants"
+      },
+      {
+        "level": 2,
+        "text": "Dữ liệu được khuyến nghị lưu trữ",
+        "slug": "recommended-data-to-persist"
+      },
+      {
+        "level": 2,
+        "text": "Mô tả giao dịch",
+        "slug": "transaction-description"
+      }
+    ],
+    "markdown": "Chào mừng bạn đến với tài liệu API của 2328.io. Tài liệu tham chiếu này mô tả cách tích hợp xử lý thanh toán và rút tiền điện tử vào ứng dụng của bạn.\n\n## Bắt đầu\n\nĐể bắt đầu tích hợp:\n\n1. Tạo tài khoản merchant và project tại [2328.io](https://2328.io)\n2. Lấy **project UUID** và **API key** từ phần cài đặt project\n3. Tạo riêng một **Payout API key** nếu bạn dự định sử dụng tính năng rút tiền\n4. Đọc phần [Authentication](/api/authentication) để tìm hiểu cách ký yêu cầu\n5. Thực hiện cuộc gọi [Create Payment](/api/payments) đầu tiên\n\n## Base URL\n\nTất cả yêu cầu API trong môi trường production đều sử dụng base URL sau:\n\n```\nhttps://api.2328.io/api\n```\n\n> **WARNING:** Tất cả yêu cầu phải được thực hiện qua **HTTPS**. Các yêu cầu không sử dụng HTTPS sẽ bị chặn.\n\n## Bạn có thể làm gì\n\nVới 2328.io API bạn có thể:\n\n- **Nhận thanh toán bằng tiền điện tử** — tạo phiên thanh toán và chuyển hướng khách hàng đến trang checkout được hosted hoặc Telegram MiniApp\n- **Rút tiền** — gửi rút tiền theo chương trình từ số dư merchant đến bất kỳ địa chỉ blockchain nào\n- **Kiểm tra số dư** — xem số dư tài khoản merchant theo từng tiền tệ, giá trị tương đương USD và số tiền bị khóa do AML\n- **Sử dụng ví tĩnh** — tạo địa chỉ nạp tiền vĩnh viễn gắn với một người dùng hoặc đơn hàng\n- **Lấy tỷ giá** — lấy tỷ giá theo thời gian thực cho các cặp tiền pháp định và tiền điện tử\n- **Nhận webhook** — được thông báo ngay lập tức khi trạng thái thanh toán thay đổi\n## Giới hạn tần suất\n\nAPI cho phép tối đa **10 yêu cầu mỗi giây cho mỗi project**. Các yêu cầu vượt quá giới hạn sẽ nhận phản hồi HTTP `429 Too Many Requests` — hãy chờ một chút (back off) và thử lại.\n\n## Chọn mẫu tích hợp phù hợp\n\n| Yêu cầu | Mẫu đề xuất | Tại sao |\n|-------------|---------------------|-----|\n| Để khách hàng chọn cách thanh toán | Thanh toán được lưu trữ | Tạo một khoản thanh toán và chuyển hướng tới `result.url`; 2328.io hiện đang trình bày các hướng dẫn có sẵn. |\n| Giữ khách hàng bên trong trang thanh toán của bạn | Hóa đơn địa chỉ trực tiếp **H2H** | Gửi `to_currency` và `network` khi tạo khoản thanh toán; hiển thị `address`, `payer_amount` và `qr` được trả về. |\n| Thu đúng `25 USDT` hoặc `0.001 BTC` | Hóa đơn định giá bằng tiền điện tử | Đặt tiền điện tử vào `currency` và số thập phân chính xác vào `amount`. |\n| Cung cấp cho mỗi người dùng một địa chỉ gửi tiền có thể tái sử dụng | Ví tĩnh | Địa chỉ là vĩnh viễn và có thể nhận nhiều khoản tiền gửi độc lập. |\n| Chuẩn hóa tài sản đến thành một loại tiền cân đối | Tự động chuyển đổi | Cấu hình quy tắc dự án trong bảng điều khiển và sử dụng kết quả `convert` khi chuyển đổi hoàn tất. |\n| Chuyển đổi số dư thương nhân hiện có | Chuyển đổi thủ công | Xem trước với `/v1/convert/price`, sau đó thực hiện với `/v1/convert`. |\n| Gửi quỹ đến địa chỉ blockchain | Chi trả | Sử dụng khóa API Chi trả riêng, tính toán trước và đối chiếu trạng thái chi trả. |\n\n> **INFO:** Thanh toán lưu trữ (hosted checkout) và một đối một (H2H) là hai hình thức trình bày của cùng một API Thanh toán. H2H không tạo ra thanh toán yếu hơn hay không có chữ ký: backend vẫn tạo hóa đơn, 2328.io vẫn sở hữu địa chỉ và trạng thái, và các webhook đã ký vẫn là thẩm quyền cho việc thanh toán.\n\n## Các bất biến tích hợp\n\nNhững quy tắc này áp dụng cho mọi tích hợp sản xuất:\n\n- **Backend only** — giữ khóa API ngoài trình duyệt, ứng dụng di động, nhật ký, phân tích và các ảnh chụp màn hình hỗ trợ.\n- **Decimal strings** — gửi và lưu trữ tiền dưới dạng chuỗi. Không bao giờ làm tròn tiền điện tử hoặc tỉ giá hối đoái bằng số thực dấu phẩy động nhị phân.\n- **Immutable idempotency keys** — tạo `order_id` trước yêu cầu đầu tiên và lưu trữ toàn bộ yêu cầu cùng với nó. Một lần thử lại với cùng `order_id` có thể trả về đối tượng gốc thay vì áp dụng các trường đã thay đổi.\n- **Webhook-first settlement** — chuyển hướng, polling của khách hàng, băm giao dịch do người dùng cung cấp và thời gian chờ HTTP không phải là bằng chứng thanh toán.\n- **Verify, deduplicate, then mutate** — xác minh HMAC, yêu cầu ghi nhận idempotency một cách nguyên tử, cập nhật đơn hàng/số dư một lần, và trả lại HTTP 200 nhanh chóng.\n- **Reconciliation** — định kỳ truy vấn trạng thái thanh toán, ví tĩnh và chi trả để webhook bị mất không thể dẫn đến bất đồng vĩnh viễn.\n- **Dynamic availability** — xác thực các cặp tiền tệ/mạng với `/v1/directions`; một tài sản được hỗ trợ vẫn có thể tạm thời bị vô hiệu hóa một hướng nạp hoặc rút.\n- **Explicit status policy** — quyết định cách sản phẩm của bạn xử lý thanh toán một phần, thanh toán quá mức, hết hạn, khóa AML, dự phòng chuyển đổi và timeout đầu nguồn không rõ ràng trước khi ra mắt.\n\n## Dữ liệu được khuyến nghị lưu trữ\n\nĐối với các khoản thanh toán, lưu ít nhất `uuid`, `order_id`, thân yêu cầu gốc, `amount`, `currency`, `payer_currency`, `payer_amount`, `network`, `address`, `expires_at`, `payment_status` gần nhất, `txid`, `payment_amount`, `merchant_amount`, khối tùy chọn `convert` và payload webhook đã xác minh thô.\n\nĐối với ví tĩnh, giữ ví `uuid`, địa chỉ, loại tiền, mạng lưới, tham chiếu khách hàng/tài khoản, trạng thái và URL callback riêng biệt với các hồ sơ nạp tiền. Mỗi khoản nạp cần có giao dịch riêng `uuid`, `txid`, trạng thái, số tiền nhận được, số tiền của thương nhân và kết quả chuyển đổi.\n\n## Mô tả giao dịch\n\n`description` là trường tùy chọn khi tạo thanh toán, ví tĩnh và lệnh rút tiền. Trường nhận chuỗi tối đa 500 ký tự hoặc `null`. Khoảng trắng ở đầu và cuối bị loại bỏ; giá trị rỗng trở thành `null`. Ký tự đánh dấu không an toàn và ký tự điều khiển bị từ chối; cho phép tab và xuống dòng.\n\nPhản hồi API đã xác thực trả về `description` đã lưu hoặc `null`. Mô tả ví tĩnh có trong API và lịch sử; biểu mẫu ví tĩnh công khai không hiển thị mô tả này. Mô tả thanh toán được hiển thị cho người thanh toán trên biểu mẫu thanh toán.\n\nWebhook không chứa `description`.\n\n`description` không phải khóa idempotency. Trong cùng dự án, yêu cầu thanh toán và rút tiền lặp lại khớp theo `order_id`; ví tĩnh còn khớp theo `currency` và `network`. Yêu cầu lặp lại trả về mô tả ban đầu mà không cập nhật. Rút tiền không có `order_id` tạo yêu cầu mới.\n\nKhoản nạp vào ví tĩnh kế thừa mô tả của ví trong phản hồi giao dịch đã xác thực và lịch sử người bán. Tiền đi vào số dư chung: hãy gửi lại `description: \"#client1\"` khi rút tiền sau đó, kể cả với `from_currency`. Trường này tách biệt với `label` của ví và `memo` trên blockchain.\n\nLịch sử hiển thị mô tả trong dòng giao dịch và chi tiết. Bộ lọc `description` và `orderId` tìm chuỗi con riêng biệt, không phân biệt chữ hoa/thường và kết hợp bằng AND. Xuất CSV dùng phiên web của người bán, áp dụng `orderId`, `description`, `dateFrom`, `dateTo`, `category` và `project`, đồng thời xuất mọi dòng phù hợp bất kể phân trang. CSV UTF-8 có cột Mô tả; tiêu đề và nhãn theo ngôn ngữ người bán.\n\n```http\nGET /merchant/history/export?description=%23client1&dateFrom=2026-09-01&dateTo=2026-09-30&category=transactions&project=Main%20Store\n```"
+  },
+  {
+    "slug": "authentication",
+    "locale": "vi",
+    "title": "Xác thực và ký yêu cầu",
+    "description": "Ký các yêu cầu API bằng HMAC-SHA256 với project UUID và API key của bạn.",
+    "headings": [
+      {
+        "level": 2,
+        "text": "API keys",
+        "slug": "api-keys"
+      },
+      {
+        "level": 2,
+        "text": "Headers bắt buộc",
+        "slug": "required-headers"
+      },
+      {
+        "level": 2,
+        "text": "Cách hoạt động của chữ ký",
+        "slug": "how-the-signature-works"
+      },
+      {
+        "level": 2,
+        "text": "Triển khai",
+        "slug": "implementations"
+      },
+      {
+        "level": 3,
+        "text": "Yêu cầu không có thân (GET)",
+        "slug": "bodyless-requests-get"
+      },
+      {
+        "level": 2,
+        "text": "Ví dụ yêu cầu đầy đủ",
+        "slug": "full-request-example"
+      },
+      {
+        "level": 2,
+        "text": "Xác minh chữ ký webhook",
+        "slug": "verifying-webhook-signatures"
+      }
+    ],
+    "markdown": "Mọi yêu cầu API (ngoại trừ webhook đến) đều phải kèm theo project UUID và chữ ký yêu cầu. Chữ ký chứng minh rằng yêu cầu xuất phát từ bạn và không bị ai thay đổi trên đường truyền.\n\n## API keys\n\n2328.io sử dụng **hai key** dùng chung một thuật toán ký nhưng áp dụng cho các endpoint khác nhau:\n\n| Key | Dùng cho |\n|-----|----------|\n| **API key** | Thanh toán, ví tĩnh, số dư, tỷ giá và xác minh webhook thanh toán / ví tĩnh |\n| **Payout API key** | Tất cả endpoint `/v1/payout/*` và xác minh webhook rút tiền |\n\nCả hai key đều nằm trong phần cài đặt project tại [2328.io](https://2328.io). Các ví dụ bên dưới ghi chung chung là \"API key\" — hãy thay bằng key phù hợp cho endpoint mà bạn đang gọi.\n\n> **INFO:** **Tuyệt đối không** lẫn lộn hai key: ký một yêu cầu rút tiền bằng API key thông thường (hoặc ký yêu cầu thanh toán bằng Payout key) sẽ trả về lỗi chữ ký.\n\n## Headers bắt buộc\n\n| Header | Type | Required | Description |\n|--------|------|----------|-------------|\n| `Content-Type` | string | yes | Luôn là `application/json` |\n| `project` | string | yes | Project UUID của bạn |\n| `sign` | string | yes | Chữ ký HMAC-SHA256 của yêu cầu, được tính bằng API key của bạn |\n| `User-Agent` | string | có | Định danh ứng dụng của bạn (ví dụ `MyShop/1.4 (+https://myshop.example)`). Yêu cầu không có `User-Agent` có thể bị chặn. |\n\n## Cách hoạt động của chữ ký\n\nHãy hình dung chữ ký như là dấu vân tay của thân yêu cầu. Nó được tạo ra bằng cách:\n\n1. Serialize thân yêu cầu sang JSON (compact — không có khoảng trắng dư).\n2. Mã hóa Base64 chuỗi JSON đó. Bước này chuẩn hóa đầu vào giữa các ngôn ngữ — khi đã là ASCII thuần, mọi ngôn ngữ đều cho ra cùng các byte để HMAC.\n3. Tính **HMAC-SHA256** của chuỗi Base64 bằng API key của bạn, sau đó chuyển kết quả sang hex chữ thường.\n\nĐối với **GET** và các loại yêu cầu khác không có thân, hãy ký chuỗi rỗng thay vì JSON.\n\n> **INFO:** Chữ ký của chuỗi rỗng là cố định với một API key cho trước. Bạn có thể cache lại nếu thực hiện nhiều cuộc gọi GET.\n\n## Triển khai\n\n#### php\n\n```php\n<?php\nfunction apiSign(array $data, string $apiKey): string {\n    $json = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);\n    $base64 = base64_encode($json);\n    return hash_hmac('sha256', $base64, $apiKey);\n}\n```\n\n#### js\n\n```js\nimport crypto from \"crypto\";\n\nexport function apiSign(data, apiKey) {\n  const json = JSON.stringify(data);\n  const base64 = Buffer.from(json).toString(\"base64\");\n  return crypto.createHmac(\"sha256\", apiKey).update(base64).digest(\"hex\");\n}\n```\n\n#### ts\n\n```ts\nimport { createHmac } from \"crypto\";\n\nexport function apiSign(data: object, apiKey: string): string {\n  const json = JSON.stringify(data);\n  const base64 = Buffer.from(json).toString(\"base64\");\n  return createHmac(\"sha256\", apiKey).update(base64).digest(\"hex\");\n}\n```\n\n#### python\n\n```python\nimport json\nimport hmac\nimport hashlib\nimport base64\n\ndef api_sign(data: dict, api_key: str) -> str:\n    # ensure_ascii=False keeps non-ASCII characters (Cyrillic, Chinese, …)\n    # as-is. Without it, Python escapes them to \\uXXXX and the signature\n    # diverges from PHP / Node / Go.\n    body = json.dumps(data, separators=(\",\", \":\"), ensure_ascii=False)\n    b64 = base64.b64encode(body.encode(\"utf-8\")).decode()\n    return hmac.new(api_key.encode(), b64.encode(), hashlib.sha256).hexdigest()\n```\n\n#### go\n\n```go\npackage sign\n\nimport (\n    \"bytes\"\n    \"crypto/hmac\"\n    \"crypto/sha256\"\n    \"encoding/base64\"\n    \"encoding/hex\"\n    \"encoding/json\"\n)\n\nfunc ApiSign(data any, apiKey string) (string, error) {\n    // json.Encoder with SetEscapeHTML(false) — without it, Go escapes <, >, &\n    // to \\u003c etc., which breaks compatibility with PHP / Node / Python.\n    var buf bytes.Buffer\n    enc := json.NewEncoder(&buf)\n    enc.SetEscapeHTML(false)\n    if err := enc.Encode(data); err != nil {\n        return \"\", err\n    }\n    // Encoder appends a trailing newline — drop it.\n    body := bytes.TrimRight(buf.Bytes(), \"\\n\")\n\n    b64 := base64.StdEncoding.EncodeToString(body)\n    h := hmac.New(sha256.New, []byte(apiKey))\n    h.Write([]byte(b64))\n    return hex.EncodeToString(h.Sum(nil)), nil\n}\n```\n\n### Yêu cầu không có thân (GET)\n\nĐối với các yêu cầu không có thân (ví dụ `GET /v1/payout/status/{uuid}`), hãy ký một chuỗi rỗng:\n\n#### curl\n\n```curl\nSIGN=$(printf '' | openssl dgst -sha256 -hmac \"$API_KEY\" -hex | awk '{print $NF}')\n```\n\n#### php\n\n```php\n$sign = hash_hmac('sha256', base64_encode(''), $apiKey);\n```\n\n#### js\n\n```js\nimport { createHmac } from \"crypto\";\n\nconst sign = createHmac(\"sha256\", apiKey)\n  .update(Buffer.from(\"\").toString(\"base64\"))\n  .digest(\"hex\");\n```\n\n#### ts\n\n```ts\nimport { createHmac } from \"crypto\";\n\nconst sign: string = createHmac(\"sha256\", apiKey)\n  .update(Buffer.from(\"\").toString(\"base64\"))\n  .digest(\"hex\");\n```\n\n#### python\n\n```python\nimport hmac\nimport hashlib\nimport base64\n\nsign = hmac.new(\n    api_key.encode(),\n    base64.b64encode(b\"\").decode().encode(),\n    hashlib.sha256,\n).hexdigest()\n```\n\n#### go\n\n```go\npackage sign\n\nimport (\n    \"crypto/hmac\"\n    \"crypto/sha256\"\n    \"encoding/base64\"\n    \"encoding/hex\"\n)\n\nfunc EmptyBodySign(apiKey string) string {\n    b64 := base64.StdEncoding.EncodeToString([]byte(\"\"))\n    h := hmac.New(sha256.New, []byte(apiKey))\n    h.Write([]byte(b64))\n    return hex.EncodeToString(h.Sum(nil))\n}\n```\n\n## Ví dụ yêu cầu đầy đủ\n\n#### curl\n\n```curl\ncurl -X POST https://api.2328.io/api/v1/payment \\\n  -H \"Content-Type: application/json\" \\\n  -H \"User-Agent: MyShop/1.0 (+https://myshop.example)\" \\\n  -H \"project: YOUR_PROJECT_UUID\" \\\n  -H \"sign: YOUR_HMAC_SIGNATURE\" \\\n  -d '{\"amount\":\"100.00\",\"currency\":\"USD\",\"order_id\":\"ORDER-123\",\"description\":\"#client1\"}'\n```\n\n#### php\n\n```php\n<?php\nfunction apiSign(string $body, string $apiKey): string {\n    return hash_hmac('sha256', base64_encode($body), $apiKey);\n}\n\n$project = 'YOUR_PROJECT_UUID';\n$apiKey  = 'YOUR_API_KEY';\n\n$data = [\n    'amount'   => '100.00',\n    'currency' => 'USD',\n    'order_id' => 'ORDER-123',\n    'description' => '#client1',\n];\n\n$body = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);\n$sign = apiSign($body, $apiKey);\n\n$ch = curl_init('https://api.2328.io/api/v1/payment');\ncurl_setopt_array($ch, [\n    CURLOPT_RETURNTRANSFER => true,\n    CURLOPT_POST => true,\n    CURLOPT_POSTFIELDS => $body,\n    CURLOPT_HTTPHEADER => [\n        'Content-Type: application/json',\n        'User-Agent: MyShop/1.0 (+https://myshop.example)',\n        \"project: $project\",\n        \"sign: $sign\",\n    ],\n]);\n\n$response = json_decode(curl_exec($ch), true);\n```\n\n#### js\n\n```js\nimport { createHmac } from \"crypto\";\n\nfunction apiSign(body, apiKey) {\n  const base64 = Buffer.from(body, \"utf8\").toString(\"base64\");\n  return createHmac(\"sha256\", apiKey).update(base64).digest(\"hex\");\n}\n\nconst data = {\n  amount: \"100.00\",\n  currency: \"USD\",\n  order_id: \"ORDER-123\",\n  description: \"#client1\",\n};\n\nconst body = JSON.stringify(data);\nconst sign = apiSign(body, process.env.API_KEY);\n\nconst res = await fetch(\"https://api.2328.io/api/v1/payment\", {\n  method: \"POST\",\n  headers: {\n    \"Content-Type\": \"application/json\",\n    \"User-Agent\": \"MyShop/1.0 (+https://myshop.example)\",\n    project: process.env.PROJECT_UUID,\n    sign,\n  },\n  body,\n});\n\nconst json = await res.json();\n```\n\n#### ts\n\n```ts\nimport { createHmac } from \"crypto\";\n\nfunction apiSign(body: string, apiKey: string): string {\n  const base64 = Buffer.from(body, \"utf8\").toString(\"base64\");\n  return createHmac(\"sha256\", apiKey).update(base64).digest(\"hex\");\n}\n\ntype CreatePaymentBody = {\n  amount: string;\n  currency: string;\n  order_id: string;\n  description?: string | null;\n};\n\ntype CreatePaymentResponse = { state: number; result: unknown };\n\nconst data: CreatePaymentBody = {\n  amount: \"100.00\",\n  currency: \"USD\",\n  order_id: \"ORDER-123\",\n  description: \"#client1\",\n};\n\nconst body = JSON.stringify(data);\nconst sign = apiSign(body, process.env.API_KEY!);\n\nconst res = await fetch(\"https://api.2328.io/api/v1/payment\", {\n  method: \"POST\",\n  headers: {\n    \"Content-Type\": \"application/json\",\n    \"User-Agent\": \"MyShop/1.0 (+https://myshop.example)\",\n    project: process.env.PROJECT_UUID!,\n    sign,\n  },\n  body,\n});\n\nconst json = (await res.json()) as CreatePaymentResponse;\n```\n\n#### python\n\n```python\nimport json\nimport hmac\nimport hashlib\nimport base64\nimport httpx\n\ndef api_sign(body: str, api_key: str) -> str:\n    b64 = base64.b64encode(body.encode(\"utf-8\")).decode()\n    return hmac.new(api_key.encode(), b64.encode(), hashlib.sha256).hexdigest()\n\ndata = {\n    \"amount\": \"100.00\",\n    \"currency\": \"USD\",\n    \"order_id\": \"ORDER-123\",\n    \"description\": \"#client1\",\n}\n\nbody = json.dumps(data, separators=(\",\", \":\"), ensure_ascii=False)\nsign = api_sign(body, API_KEY)\n\nr = httpx.post(\n    \"https://api.2328.io/api/v1/payment\",\n    headers={\n        \"Content-Type\": \"application/json\",\n        \"User-Agent\": \"MyShop/1.0 (+https://myshop.example)\",\n        \"project\": PROJECT_UUID,\n        \"sign\": sign,\n    },\n    content=body.encode(\"utf-8\"),\n)\nresponse = r.json()\n```\n\n#### go\n\n```go\npackage main\n\nimport (\n    \"bytes\"\n    \"crypto/hmac\"\n    \"crypto/sha256\"\n    \"encoding/base64\"\n    \"encoding/hex\"\n    \"encoding/json\"\n    \"net/http\"\n)\n\nfunc ApiSign(body []byte, apiKey string) string {\n    b64 := base64.StdEncoding.EncodeToString(body)\n    h := hmac.New(sha256.New, []byte(apiKey))\n    h.Write([]byte(b64))\n    return hex.EncodeToString(h.Sum(nil))\n}\n\nfunc marshalCanonical(v any) ([]byte, error) {\n    var buf bytes.Buffer\n    enc := json.NewEncoder(&buf)\n    enc.SetEscapeHTML(false)\n    if err := enc.Encode(v); err != nil {\n        return nil, err\n    }\n    return bytes.TrimRight(buf.Bytes(), \"\\n\"), nil\n}\n\nfunc main() {\n    data := struct {\n        Amount   string `json:\"amount\"`\n        Currency string `json:\"currency\"`\n        OrderID  string `json:\"order_id\"`\n        Description string `json:\"description\"`\n    }{\n        Amount:   \"100.00\",\n        Currency: \"USD\",\n        OrderID:  \"ORDER-123\",\n        Description: \"#client1\",\n    }\n\n    body, err := marshalCanonical(data)\n    if err != nil {\n        panic(err)\n    }\n    sign := ApiSign(body, apiKey)\n\n    req, _ := http.NewRequest(\"POST\",\n        \"https://api.2328.io/api/v1/payment\",\n        bytes.NewReader(body))\n    req.Header.Set(\"Content-Type\", \"application/json\")\n    req.Header.Set(\"User-Agent\", \"MyShop/1.0 (+https://myshop.example)\")\n    req.Header.Set(\"project\", projectUUID)\n    req.Header.Set(\"sign\", sign)\n\n    resp, err := http.DefaultClient.Do(req)\n    if err != nil {\n        panic(err)\n    }\n    defer resp.Body.Close()\n}\n```\n\n> **DANGER:** **Tuyệt đối không để lộ API key trong mã chạy phía client.** Hãy ký yêu cầu trên backend của bạn. Một API key bị rò rỉ sẽ cho bất kỳ ai toàn quyền truy cập tài khoản merchant của bạn.\n\n## Xác minh chữ ký webhook\n\nKhi 2328.io gửi webhook cho bạn, cùng thuật toán đó được chạy ngược lại:\n\n1. Lấy trường `sign` ra khỏi payload.\n2. Mã hóa JSON các trường còn lại (compact, không khoảng trắng).\n3. Mã hóa Base64 chuỗi đó.\n4. Tính `HMAC-SHA256` bằng key phù hợp.\n5. So sánh với `sign` nhận được bằng cách so sánh **thời gian không đổi** (`hash_equals`, `crypto.timingSafeEqual`, `hmac.compare_digest`, `subtle.ConstantTimeCompare`, `OpenSSL.fixed_length_secure_compare`).\n\nKey dùng để ký phụ thuộc vào nguồn webhook:\n\n| Webhook | Key để xác minh |\n|---------|---------------------|\n| Webhook thanh toán / ví tĩnh (`/v1/payment`, `/v1/static-wallet`) | **API key** |\n| Webhook rút tiền (`/v1/payout`) | **Payout API key** |\n\n> **WARNING:** **Lỗi xác minh thường gặp.** Bộ mã hóa JSON của bạn phải tạo ra **đúng những byte giống hệt** như bên gửi đã tạo — nếu không, Base64 sẽ khác đi và chữ ký sẽ không khớp.\n> \n> - **Go**: dùng `json.NewEncoder` với `SetEscapeHTML(false)`. `json.Marshal` mặc định sẽ escape `<`, `>`, `&` thành `<` và làm hỏng chữ ký.\n> - **Python**: truyền `ensure_ascii=False` vào `json.dumps`. Nếu không, các ký tự không thuộc ASCII (Kirin, Trung Quốc, …) sẽ bị escape thành `\\uXXXX`.\n> - **JSON rút gọn**: không có khoảng trắng giữa các trường (`separators=(\",\", \":\")` trong Python).\n> - **Thứ tự trường** (Go): một `map[string]any` thường sẽ ngẫu nhiên hóa thứ tự khóa khi mã hóa lại. Hãy dùng `json.RawMessage`, một struct có thứ tự, hoặc loại bỏ `sign` khỏi byte gốc.\n> \n> Nếu việc xác minh vẫn thất bại, hãy tự chạy `apiSign` trên payload — nó phải tạo ra cùng chuỗi hex với `sign` đã nhận.\n\n> **INFO:** **Một chữ ký hợp lệ không ngăn được replay.** Nó chỉ chứng minh rằng webhook đến từ 2328.io — không ngăn được kẻ tấn công gửi lại một webhook *đã bị bắt được* sau đó. Luôn kiểm tra idempotency bằng `uuid` (hoặc `txid` cho ví tĩnh) trước khi ghi có tiền. Từ chối với HTTP `401` nếu chữ ký bị thiếu hoặc sai.\n\nCác ví dụ mã đầy đủ có trên **[Webhook Notifications](/api/webhooks#verifying-the-signature)**. Xử lý retry và quy tắc idempotency có trong [Best practices](/api/webhooks#best-practices)."
+  },
+  {
+    "slug": "references",
+    "locale": "vi",
+    "title": "References",
+    "description": "Mã mạng, ánh xạ tiền-mạng và các giá trị trạng thái thanh toán dùng trong toàn bộ API 2328.io.",
+    "headings": [
+      {
+        "level": 2,
+        "text": "Mã mạng",
+        "slug": "network-codes"
+      },
+      {
+        "level": 2,
+        "text": "Ánh xạ tiền-mạng",
+        "slug": "currency-network-mapping"
+      },
+      {
+        "level": 2,
+        "text": "Trạng thái thanh toán",
+        "slug": "payment-statuses"
+      },
+      {
+        "level": 3,
+        "text": "Chính sách xử lý trạng thái",
+        "slug": "status-handling-policy"
+      },
+      {
+        "level": 2,
+        "text": "Trạng thái rút tiền",
+        "slug": "payout-statuses"
+      },
+      {
+        "level": 2,
+        "text": "Loại lỗi rút tiền",
+        "slug": "payout-error-types"
+      },
+      {
+        "level": 2,
+        "text": "Tiến trình xác nhận",
+        "slug": "confirmation-progress"
+      }
+    ],
+    "markdown": "Trang này liệt kê tất cả các giá trị tham chiếu được sử dụng trong các yêu cầu và phản hồi API.\n\n## Mã mạng\n\nCác mã này được dùng ở bất kỳ nơi nào có trường `network`:\n\n| Code | Network |\n|------|---------|\n| `TRX-TRC20` | Tron TRC-20 |\n| `BSC-BEP20` | BNB Smart Chain |\n| `ETH-ERC20` | Ethereum (ERC-20) |\n| `BASE` | Base |\n| `AVAX-C` | Avalanche C-Chain |\n| `POL-MATIC` | Polygon (Matic) |\n| `TON` | TON |\n| `BTC` | Bitcoin |\n| `LTC` | Litecoin |\n| `DASH` | Dash |\n| `SOL` | Solana |\n| `DOGE` | Dogecoin |\n| `ZEC` | Zcash |\n| `XRP` | XRP Ledger |\n| `XMR` | Monero |\n\n## Ánh xạ tiền-mạng\n\nMỗi đồng tiền chỉ khả dụng trên một tập con các mạng. Sử dụng bảng này để chọn tổ hợp hợp lệ:\n\n| Currency | Allowed networks |\n|----------|-----------------|\n| `USDT` | TRX-TRC20, BSC-BEP20, ETH-ERC20, BASE, AVAX-C, POL-MATIC, TON, SOL |\n| `USDC` | BSC-BEP20, ETH-ERC20, BASE, AVAX-C, POL-MATIC, SOL |\n| `BTC` | BTC |\n| `ETH` | ETH-ERC20, BASE |\n| `BNB` | BSC-BEP20 |\n| `TRX` | TRX-TRC20 |\n| `LTC` | LTC |\n| `DASH` | DASH |\n| `GRAM` | TON |\n| `AVAX` | AVAX-C |\n| `POL` | POL-MATIC |\n| `SOL` | SOL |\n| `DOGE` | DOGE |\n| `ZEC` | ZEC |\n| `XRP` | XRP |\n| `XMR` | XMR |\n\n`GRAM` là mã tài sản chính thức cho tiền tệ gốc của TON. Các API tạo thanh toán, ví tĩnh và thanh toán hiện tại chấp nhận đầu vào cũ `TON` và chuẩn hóa nó thành `GRAM`; các tích hợp nên lưu trữ và xử lý giá trị chính thức được trả về bởi API. Tài sản gốc của Polygon là `POL`, trong khi mã mạng của nó là `POL-MATIC`. Không bao giờ gửi `MATIC` làm mã mạng.\n\nCác hướng được bật là cấu hình vận hành và có thể thay đổi độc lập với danh mục này. Hãy truy vấn `/v1/directions` trước khi trình bày các lựa chọn; coi bảng này như bản đồ mã hợp lệ, không phải là đảm bảo rằng mọi cặp hiện đang được bật.\n\n## Trạng thái thanh toán\n\nTrường `payment_status` trên các thanh toán và bộ lọc `/v1/payment/list` nhận các giá trị sau:\n\n| Status | Description |\n|--------|-------------|\n| `pending` | Đã tạo, chờ khởi tạo |\n| `check` | Chờ thanh toán từ khách hàng |\n| `awaiting_confirmation` | Giao dịch của người trả đã thấy trên mạng, đang chờ xác nhận |\n| `paid` | Thanh toán thành công |\n| `underpaid_check` | Trả thiếu (có thể bù thêm) |\n| `underpaid` | Trả thiếu |\n| `overpaid` | Trả thừa (đã ghi có) |\n| `cancel` | Đã hủy / hết hạn |\n| `aml_lock` | Giao dịch bị chặn do AML |\n\n> **INFO:** Khi lắng nghe một thanh toán thành công, bạn nên coi cả `paid` và `overpaid` đều là trạng thái thành công và ghi có cho đơn hàng của khách hàng.\n\n### Chính sách xử lý trạng thái\n\n| Trạng thái | Thực hiện đơn hàng? | Tiếp tục chờ đợi? | Hành động vận hành |\n|--------|----------------|-------------------|--------------------|\n| `pending` / `check` | Không | Có, cho đến khi hết hạn | Hiển thị trạng thái đang chờ và hòa giải bình thường. |\n| `awaiting_confirmation` | Không | Có, cho đến khi được xác nhận | Hiển thị trạng thái đang chờ xác nhận kèm `confirmations`; `txid` đã được biết. |\n| `underpaid_check` | Mặc định là không | Có, tiền nạp bổ sung có thể đến | Lưu mỗi txid một cách không trùng lặp và hiển thị luồng công việc thanh toán còn lại. |\n| `paid` | Có, một lần | Không | Thực hiện nguyên tử từ sự kiện đã xác minh. |\n| `overpaid` | Có, một lần | Không | Thực hiện và giữ lại số dư/thực tế vượt mức theo chính sách của thương nhân. |\n| `underpaid` | Theo sản phẩm | Không | Áp dụng chính sách thanh toán một phần/bàn luận thủ công rõ ràng. |\n| `cancel` | Không | Không | Đánh dấu hết hạn/hủy, nhưng báo cáo bất kỳ bằng chứng sau đó trên chuỗi. |\n| `aml_lock` | Không | Không thực hiện tự động | Xem xét tuân thủ/hỗ trợ; không tự động giải phóng giá trị. |\n\nTrạng thái mô tả quan điểm của nền tảng về thanh toán. Chúng không thay thế trạng thái thực hiện tại địa phương của bạn. Lưu cả hai để một đơn hàng được hoàn tiền, xem xét thủ công hoặc đã thực hiện không bị làm hỏng bởi webhook cũ hơn.\n\nBộ lọc yêu cầu `/v1/payment/list` hiện tại chấp nhận `pending`, `check`, `awaiting_confirmation`, `paid`, `underpaid_check`, `underpaid`, `overpaid` và `cancel`. Nó không chấp nhận `aml_lock` làm bộ lọc mặc dù một khoản thanh toán bị khóa AML có thể được trả về bởi các điểm cuối thanh toán khác.\n\n## Trạng thái rút tiền\n\nTrường `status` trên `/v1/payout` và `/v1/payout/status/{uuid}` nhận một trong các giá trị:\n\n| Status | Description |\n|--------|-------------|\n| `pending` | Đã tạo, chờ xử lý |\n| `awaiting_confirmation` | Đã phát lên mạng, đang chờ xác nhận — `txid` đã có |\n| `completed` | Hoàn tất thành công — `txid` đã được đặt |\n| `failed` | Lỗi gửi — xem `error_type` |\n| `cancelled` | Đã hủy |\n\n## Loại lỗi rút tiền\n\nKhi một rút tiền có `status = failed`, trường `error_type` mô tả lý do:\n\n| Code | Description |\n|------|-------------|\n| `aml_risk` | Rút tiền bị chặn bởi kiểm tra rủi ro AML (địa chỉ người nhận bị đánh dấu rủi ro cao) |\n\n## Tiến trình xác nhận\n\nKhi giao dịch đã lên mạng nhưng chưa đạt trạng thái cuối cùng, thông tin thanh toán, trạng thái payout và cả hai loại webhook đều kèm đối tượng `confirmations`:\n\n```json\n\"confirmations\": {\n  \"current\": 3,\n  \"required\": 20\n}\n```\n\n| Trường | Kiểu | Mô tả |\n|-------|------|-------------|\n| `current` | int | Số xác nhận được đếm tại thời điểm dựng payload |\n| `required` | int | Số xác nhận mà mạng này yêu cầu trước khi khoản tiền được coi là cuối cùng |\n\nĐối tượng này không xuất hiện khi chưa biết hash giao dịch, và `required` phụ thuộc vào từng mạng — hãy đọc giá trị từ payload thay vì gán cứng trong mã.\n\n> **WARNING:** `confirmations` chỉ là thông tin tiến trình cho giao diện của bạn. Việc ghi nhận thanh toán chỉ được báo hiệu bằng trạng thái — `paid` / `overpaid` với thanh toán và `completed` với payout — không bao giờ bằng điều kiện `current >= required`."
+  },
+  {
+    "slug": "webhooks",
+    "locale": "vi",
+    "title": "Thông báo Webhook",
+    "description": "Nhận cập nhật trạng thái thanh toán và rút tiền theo thời gian thực qua webhook được ký HMAC.",
+    "headings": [
+      {
+        "level": 2,
+        "text": "Định dạng yêu cầu",
+        "slug": "request-format"
+      },
+      {
+        "level": 2,
+        "text": "Payload",
+        "slug": "payload"
+      },
+      {
+        "level": 3,
+        "text": "Thanh toán thành công",
+        "slug": "successful-payment"
+      },
+      {
+        "level": 3,
+        "text": "Đang chờ xác nhận",
+        "slug": "awaiting-confirmation"
+      },
+      {
+        "level": 3,
+        "text": "Thanh toán bị hủy / thất bại",
+        "slug": "cancelled-failed-payment"
+      },
+      {
+        "level": 3,
+        "text": "Tham chiếu trường",
+        "slug": "field-reference"
+      },
+      {
+        "level": 2,
+        "text": "Xác minh chữ ký",
+        "slug": "verifying-the-signature"
+      },
+      {
+        "level": 2,
+        "text": "Webhook rút tiền",
+        "slug": "payout-webhooks"
+      },
+      {
+        "level": 3,
+        "text": "Payload",
+        "slug": "payload-payout"
+      },
+      {
+        "level": 3,
+        "text": "Tham chiếu trường",
+        "slug": "field-reference-payout"
+      },
+      {
+        "level": 2,
+        "text": "Best practices",
+        "slug": "best-practices"
+      },
+      {
+        "level": 2,
+        "text": "Hợp đồng giao hàng và xử lý",
+        "slug": "delivery-and-processing-contract"
+      },
+      {
+        "level": 3,
+        "text": "Khóa idempotency được đề xuất",
+        "slug": "recommended-idempotency-keys"
+      },
+      {
+        "level": 2,
+        "text": "Sắp xếp và đối chiếu",
+        "slug": "ordering-and-reconciliation"
+      },
+      {
+        "level": 2,
+        "text": "Bảo mật điểm cuối webhook",
+        "slug": "webhook-endpoint-security"
+      }
+    ],
+    "markdown": "Hệ thống 2328.io gửi webhook đến `url_callback` của bạn mỗi khi trạng thái thanh toán thay đổi. Đây là cách được khuyến nghị để nhận thông báo về các thanh toán thành công.\n\n## Định dạng yêu cầu\n\n- **Method:** `POST`\n- **Content-Type:** `application/json`\n- **Chữ ký:** trường `sign` trong thân yêu cầu\n\n## Payload\n\nWebhook thanh toán theo phản hồi `/v1/payment/info` nhưng bỏ `description`, đồng thời chứa `tx_explorer_url` và trường xác minh `sign`. Webhook ví tĩnh và rút tiền cũng bỏ `description`.\n\n### Thanh toán thành công\n\n```json\n{\n  \"uuid\": \"db17d490-15b6-47b9-9015-91d1d8b119f2\",\n  \"order_id\": \"ORDER-12345\",\n  \"amount\": \"180.00000000\",\n  \"currency\": \"RUB\",\n  \"url\": \"https://go.2328.io/db17d490-15b6-47b9-9015-91d1d8b119f2\",\n  \"expires_at\": \"2026-05-09T16:56:58+03:00\",\n  \"created_at\": \"2026-05-09T15:56:58+03:00\",\n  \"payer_currency\": \"TON\",\n  \"payer_amount\": \"0.95256917\",\n  \"network\": \"TON\",\n  \"address\": \"UQA0RevhkCQx-EltyNgPPeG8dqtnCz7ZslOzMdNQlLxVaNBb\",\n  \"payment_status\": \"paid\",\n  \"txid\": \"41c2a327323480af8e705d05deb09c238a41779928832abef4bb77c862357b11\",\n  \"tx_explorer_url\": \"https://tonviewer.com/transaction/41c2a327323480af8e705d05deb09c238a41779928832abef4bb77c862357b11\",\n  \"payment_amount\": \"0.95256917\",\n  \"merchant_amount\": \"0.949711462490000000\",\n  \"confirmations\": {\n    \"current\": 20,\n    \"required\": 20\n  },\n  \"amount_usd\": \"2.41324380\",\n  \"exchange_rate\": \"0.01340691\",\n  \"sign\": \"6f8c15b6e53b506d5bfa38ed3fb3b50697af73434262153c02e412541372f04d\"\n}\n```\n\n### Đang chờ xác nhận\n\nĐược gửi một lần, ngay khi giao dịch của người trả xuất hiện trên mạng. Thanh toán chưa được ghi nhận: `txid` đã biết, còn `payment_amount` và `merchant_amount` vẫn là `null`.\n\n```json\n{\n  \"uuid\": \"7f6c1b6f-1c1a-4f2b-9a44-2a2f0d4a5b31\",\n  \"order_id\": \"ORDER-12345\",\n  \"amount\": \"2500.00000000\",\n  \"currency\": \"RUB\",\n  \"url\": \"https://go.2328.io/7f6c1b6f-1c1a-4f2b-9a44-2a2f0d4a5b31\",\n  \"expires_at\": \"2026-05-09T16:56:58+03:00\",\n  \"created_at\": \"2026-05-09T15:56:58+03:00\",\n  \"payer_currency\": \"USDT\",\n  \"payer_amount\": \"33.51727500\",\n  \"network\": \"TRX-TRC20\",\n  \"address\": \"TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t\",\n  \"payment_status\": \"awaiting_confirmation\",\n  \"txid\": \"9242e533703704ef3eaba840f70b4a26333e72c943377ee375fea17badb53def\",\n  \"payment_amount\": null,\n  \"merchant_amount\": null,\n  \"confirmations\": {\n    \"current\": 3,\n    \"required\": 20\n  },\n  \"amount_usd\": \"33.51727500\",\n  \"exchange_rate\": \"0.01340691\",\n  \"sign\": \"0b1e5f9c7a3d2148c6e0b4f7d9a5c3e18f42b6d0a7c9e5314b8f2760d1a3c9e4\"\n}\n```\n\nHóa đơn ở trạng thái `underpaid_check` vẫn giữ nguyên trạng thái đó và vẫn nhận webhook này khi giao dịch bù thiếu xuất hiện trên mạng.\n\n### Thanh toán bị hủy / thất bại\n\nKhi thanh toán bị hủy hoặc hết hạn mà không có giao dịch trên mạng, `txid`, `payment_amount` và `merchant_amount` đều là `null`:\n\n```json\n{\n  \"uuid\": \"48edaf2d-2c49-4638-8f86-88636f661c1f\",\n  \"order_id\": \"ORDER-12345\",\n  \"amount\": \"2800.00000000\",\n  \"currency\": \"RUB\",\n  \"url\": \"https://go.2328.io/48edaf2d-2c49-4638-8f86-88636f661c1f\",\n  \"expires_at\": \"2026-05-09T06:19:04+03:00\",\n  \"created_at\": \"2026-05-09T05:19:04+03:00\",\n  \"payer_currency\": \"ETH\",\n  \"payer_amount\": \"0.01620968\",\n  \"network\": \"ETH-ERC20\",\n  \"address\": \"0x37c20d6d96d130Bc5B33D832e43b8e16aACe0c59\",\n  \"payment_status\": \"cancel\",\n  \"txid\": null,\n  \"tx_explorer_url\": null,\n  \"payment_amount\": null,\n  \"merchant_amount\": null,\n  \"amount_usd\": \"37.53934800\",\n  \"exchange_rate\": \"0.01340691\",\n  \"sign\": \"40ce68ad9691ad54e684329d75ab5adaf5b01409a2d18d3e0110b8c1be605342\"\n}\n```\n\n### Tham chiếu trường\n\n| Field | Type | Description |\n|-------|------|-------------|\n| `uuid` | string | UUID thanh toán |\n| `order_id` | string | ID đơn hàng của bạn |\n| `amount` | decimal (8 dp) | Số tiền pháp định theo `currency` |\n| `currency` | string | Đồng tiền pháp định mà merchant yêu cầu |\n| `url` | string | URL trang checkout được hosted |\n| `expires_at` | string (ISO 8601) | Thời điểm phiên thanh toán hết hạn |\n| `created_at` | string (ISO 8601) | Thời điểm phiên thanh toán được tạo |\n| `payer_currency` | string | Crypto mà người trả đang dùng để thanh toán |\n| `payer_amount` | decimal (8 dp) | Số crypto dự kiến |\n| `network` | string | Mạng blockchain |\n| `address` | string | Địa chỉ nạp tiền |\n| `payment_status` | string | Một trong: `pending`, `check`, `awaiting_confirmation`, `paid`, `underpaid_check`, `underpaid`, `overpaid`, `cancel`, `aml_lock` (xem [References](/api/references)) |\n| `txid` | string \\| null | Hash giao dịch trên blockchain; xuất hiện ngay khi giao dịch của người trả được thấy trên mạng |\n| `payment_amount` | decimal \\| null | Số tiền thực sự đã trả, chỉ có sau khi thanh toán |\n| `merchant_amount` | decimal (18 dp) \\| null | Số tiền được ghi có cho merchant sau khi trừ phí |\n| `tx_explorer_url` | string \\| null | URL giao dịch trên trình khám phá blockchain. Là `null` khi không có `txid` hoặc giao dịch là chuyển P2P nội bộ. |\n| `confirmations` | object (optional) | Tiến trình xác nhận: `current` là số đã ghi nhận và `required` là số cần thiết. Bị lược bỏ khi không có dữ liệu. |\n| `amount_usd` | decimal (8 dp) | Số tiền quy ra USD tại thời điểm tạo |\n| `exchange_rate` | decimal | Tỷ giá Crypto / fiat đã sử dụng |\n| `sign` | string (hex) | Chữ ký HMAC-SHA256 của payload |\n\n## Xác minh chữ ký\n\nĐể xác minh chữ ký webhook:\n\n1. Trích xuất trường `sign` từ payload\n2. Loại bỏ trường `sign` khỏi object\n3. Mã hóa các trường còn lại thành JSON\n4. Mã hóa Base64 chuỗi JSON\n5. Tính HMAC-SHA256 của chuỗi Base64 bằng API_KEY của bạn\n6. So sánh chữ ký vừa tính với giá trị `sign` bằng so sánh thời gian không đổi\n\n#### php\n\n```php\n<?php\nfunction verifyWebhookSign(array $data, string $apiKey): bool {\n    $receivedSign = $data['sign'] ?? '';\n    unset($data['sign']);\n\n    $json = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);\n    $base64 = base64_encode($json);\n    $calculated = hash_hmac('sha256', $base64, $apiKey);\n\n    return hash_equals($calculated, $receivedSign);\n}\n\n$apiKey = 'YOUR_API_KEY';\n$payload = json_decode(file_get_contents('php://input'), true);\n\nif (!verifyWebhookSign($payload, $apiKey)) {\n    http_response_code(401);\n    exit;\n}\n\nswitch ($payload['payment_status']) {\n    case 'paid':\n    case 'overpaid':\n        // Credit the order — check idempotency by order_id first\n        break;\n    case 'underpaid_check':\n    case 'underpaid':\n    case 'cancel':\n        break;\n}\n\nhttp_response_code(200);\n```\n\n#### js\n\n```js\nimport crypto from \"crypto\";\nimport express from \"express\";\n\nconst app = express();\napp.use(express.json());\n\nfunction verifyWebhookSign(payload, apiKey) {\n  const { sign, ...rest } = payload;\n  const json = JSON.stringify(rest);\n  const base64 = Buffer.from(json).toString(\"base64\");\n  const calculated = crypto\n    .createHmac(\"sha256\", apiKey)\n    .update(base64)\n    .digest(\"hex\");\n  return crypto.timingSafeEqual(\n    Buffer.from(calculated),\n    Buffer.from(sign || \"\"),\n  );\n}\n\napp.post(\"/webhook\", (req, res) => {\n  if (!verifyWebhookSign(req.body, process.env.API_KEY)) {\n    return res.sendStatus(401);\n  }\n\n  const { order_id, payment_status, txid } = req.body;\n\n  if (payment_status === \"paid\" || payment_status === \"overpaid\") {\n    // Credit the order — check idempotency by order_id first\n  }\n\n  res.sendStatus(200);\n});\n```\n\n#### python\n\n```python\nimport json\nimport hmac\nimport hashlib\nimport base64\nfrom fastapi import FastAPI, Request, HTTPException\n\napp = FastAPI()\nAPI_KEY = \"YOUR_API_KEY\"\n\ndef verify_webhook_sign(payload: dict, api_key: str) -> bool:\n    received = payload.pop(\"sign\", \"\")\n    body = json.dumps(payload, separators=(\",\", \":\"), ensure_ascii=False)\n    b64 = base64.b64encode(body.encode(\"utf-8\")).decode()\n    calculated = hmac.new(api_key.encode(), b64.encode(), hashlib.sha256).hexdigest()\n    return hmac.compare_digest(calculated, received)\n\n@app.post(\"/webhook\")\nasync def webhook(request: Request):\n    payload = await request.json()\n    if not verify_webhook_sign(payload, API_KEY):\n        raise HTTPException(401)\n\n    if payload[\"payment_status\"] in (\"paid\", \"overpaid\"):\n        # Credit the order — check idempotency by order_id first\n        pass\n\n    return {\"ok\": True}\n```\n\n#### go\n\n```go\npackage main\n\nimport (\n    \"bytes\"\n    \"crypto/hmac\"\n    \"crypto/sha256\"\n    \"encoding/base64\"\n    \"encoding/hex\"\n    \"encoding/json\"\n    \"io\"\n    \"net/http\"\n)\n\nfunc verifyWebhookSign(body []byte, apiKey string) (map[string]any, bool) {\n    var payload map[string]any\n    if err := json.Unmarshal(body, &payload); err != nil {\n        return nil, false\n    }\n    received, _ := payload[\"sign\"].(string)\n    delete(payload, \"sign\")\n\n    var buf bytes.Buffer\n    enc := json.NewEncoder(&buf)\n    enc.SetEscapeHTML(false)\n    enc.Encode(payload)\n    reencoded := bytes.TrimRight(buf.Bytes(), \"\\n\")\n\n    b64 := base64.StdEncoding.EncodeToString(reencoded)\n    h := hmac.New(sha256.New, []byte(apiKey))\n    h.Write([]byte(b64))\n    calculated := hex.EncodeToString(h.Sum(nil))\n\n    return payload, hmac.Equal([]byte(calculated), []byte(received))\n}\n\nfunc webhookHandler(w http.ResponseWriter, r *http.Request) {\n    body, _ := io.ReadAll(r.Body)\n    payload, ok := verifyWebhookSign(body, apiKey)\n    if !ok {\n        http.Error(w, \"invalid signature\", http.StatusUnauthorized)\n        return\n    }\n\n    status, _ := payload[\"payment_status\"].(string)\n    if status == \"paid\" || status == \"overpaid\" {\n        // Credit the order — check idempotency first\n    }\n    w.WriteHeader(http.StatusOK)\n}\n```\n\n#### ruby\n\n```ruby\nrequire \"json\"\nrequire \"openssl\"\nrequire \"base64\"\nrequire \"sinatra\"\n\nAPI_KEY = \"YOUR_API_KEY\"\n\ndef verify_webhook_sign(payload, api_key)\n  received = payload.delete(\"sign\") || \"\"\n  body = payload.to_json\n  b64 = Base64.strict_encode64(body)\n  calculated = OpenSSL::HMAC.hexdigest(\"SHA256\", api_key, b64)\n  OpenSSL.fixed_length_secure_compare(calculated, received)\nend\n\npost \"/webhook\" do\n  payload = JSON.parse(request.body.read)\n  halt 401 unless verify_webhook_sign(payload, API_KEY)\n\n  if %w[paid overpaid].include?(payload[\"payment_status\"])\n    # Credit the order — check idempotency by order_id first\n  end\n\n  status 200\nend\n```\n\n> **DANGER:** **Luôn xác minh chữ ký** trước khi ghi có bất kỳ khoản tiền nào cho người dùng. Một webhook không có chữ ký hoặc có chữ ký sai có thể là một yêu cầu giả mạo.\n\n## Webhook rút tiền\n\nKhi `status` của một rút tiền thay đổi, hệ thống gửi webhook `POST` đến URL `url_callback` được truyền khi tạo rút tiền. Nếu không cung cấp `url_callback`, sẽ không có webhook nào được gửi cho rút tiền đó.\n\nPayout gửi webhook khi giao dịch được phát lên mạng (`status: awaiting_confirmation`, đã có `txid`) và gửi lại khi chuyển sang `completed` hoặc `failed`.\n\n> **WARNING:** Webhook rút tiền phải được xác minh bằng **Payout API key** — không phải API key thông thường. Thuật toán ký giống hệt webhook thanh toán (loại bỏ `sign`, mã hóa JSON, base64, HMAC-SHA256), chỉ khác key.\n\n### Payload\n\n```json\n{\n  \"uuid\": \"019dff1f-0dbd-7277-8d45-271e7775388f\",\n  \"order_id\": \"4dfdcc84402b1185b71cbe399321533e\",\n  \"status\": \"completed\",\n  \"currency\": \"TRX\",\n  \"network\": \"TRX-TRC20\",\n  \"amount\": \"3.00\",\n  \"merchant_amount\": \"3.00\",\n  \"network_amount\": \"3.00\",\n  \"amount_usd\": \"1.04\",\n  \"to_address\": \"THauRv5tcucQRohXg8NiyGTk16DX1XQG5x\",\n  \"memo\": null,\n  \"txid\": \"9242e533703704ef3eaba840f70b4a26333e72c943377ee375fea17badb53def\",\n  \"tx_explorer_url\": \"https://tronscan.org/#/transaction/9242e533703704ef3eaba840f70b4a26333e72c943377ee375fea17badb53def\",\n  \"block_number\": null,\n  \"error_type\": null,\n  \"created_at\": \"2026-05-07T00:08:38+03:00\",\n  \"updated_at\": \"2026-05-07T00:08:54+03:00\",\n  \"confirmations\": {\n    \"current\": 20,\n    \"required\": 20\n  },\n  \"from_currency\": \"USDT\",\n  \"debited_amount\": \"1.050735\",\n  \"debited_currency\": \"USDT\",\n  \"sign\": \"925ad7bf3d6841864101f7cc2c7e30652e70a06cdb04dbe07a0129480000ce4a\"\n}\n```\n\n### Tham chiếu trường\n\n| Field | Type | Description |\n|-------|------|-------------|\n| `uuid` | string | UUID rút tiền |\n| `order_id` | string | ID idempotency / tham chiếu của bạn, nếu bạn có cung cấp |\n| `status` | string | `pending`, `awaiting_confirmation`, `completed`, `failed`, `cancelled` (xem [References](/api/references)) |\n| `currency` | string | Đồng tiền rút |\n| `network` | string | Mạng blockchain |\n| `amount` | decimal | Số tiền rút (theo `currency`) |\n| `merchant_amount` | decimal | Số tiền bị trừ từ số dư merchant |\n| `confirmations` | object (optional) | Tiến trình xác nhận: `current` là số đã ghi nhận và `required` là số cần thiết. Bị lược bỏ khi không có dữ liệu. |\n| `network_amount` | decimal | Số tiền thực sự được gửi trên chuỗi |\n| `amount_usd` | decimal | Giá trị USD tại thời điểm rút tiền |\n| `to_address` | string | Địa chỉ blockchain nhận tiền |\n| `memo` | string \\| null | Memo / destination tag, nếu có dùng |\n| `txid` | string \\| null | Hash giao dịch blockchain, được đặt khi `completed` |\n| `tx_explorer_url` | string \\| null | URL giao dịch trên trình khám phá blockchain. Là `null` khi không có `txid` hoặc giao dịch là chuyển P2P nội bộ. |\n| `block_number` | integer \\| null | Chiều cao block của giao dịch trên chuỗi |\n| `error_type` | string \\| null | Lý do khi `status = failed` (ví dụ `aml_risk`, xem [References](/api/references)) |\n| `created_at` | string (ISO 8601) | Thời điểm rút tiền được tạo |\n| `updated_at` | string (ISO 8601) | Thời điểm trạng thái thay đổi gần nhất |\n| `confirmations` | object | Tiến trình xác nhận trên mạng, `current` / `required`. Có mặt khi đã biết `txid` (xem [References](/api/references#confirmation-progress)) |\n| `from_currency` | string | Số dư nguồn mà khoản rút tiền đã bị trừ khi sử dụng quy đổi tự động (ví dụ `USDT` cho khoản rút `BTC`) |\n| `debited_amount` | decimal | Số tiền bị trừ từ số dư `from_currency` |\n| `debited_currency` | string | Đồng tiền của khoản trừ |\n| `sign` | string (hex) | Chữ ký HMAC-SHA256 của payload, ký bằng **Payout API key** |\n\n## Best practices\n\n- **Idempotency** — Luôn kiểm tra xem thanh toán đã được xử lý hay chưa (theo `order_id` hoặc `uuid`). Webhook có thể đến nhiều lần.\n- **Phản hồi nhanh** — Trả về HTTP 200 càng nhanh càng tốt. Đẩy các công việc nặng sang một queue chạy nền.\n- **Retry** — Nếu hệ thống không nhận được HTTP 200, webhook sẽ được gửi lại sau 2 phút. Tối đa 5 lần thử lại.\n- **Xử lý bất đồng bộ** — Xử lý sự kiện webhook bất đồng bộ để tránh chặn phản hồi.\n- **Bảo mật** — LUÔN xác minh chữ ký `sign` trước khi tin tưởng payload.\n\n> **WARNING:** Webhook có thể đến không theo thứ tự. Đừng cho rằng webhook đầu tiên bạn nhận được là trạng thái cuối cùng — luôn lấy lại qua `/v1/payment/info` (hoặc `/v1/payout/status/{uuid}`) nếu cần chắc chắn.\n\n## Hợp đồng giao hàng và xử lý\n\nSử dụng thứ tự sau bên trong endpoint webhook của bạn:\n\n1. Đọc nội dung yêu cầu mà không ghi lại các bí mật hoặc chữ ký đầy đủ.\n2. Xác định xem đó là sự kiện thanh toán/ví tĩnh hay sự kiện trả tiền để chọn đúng khóa API.\n3. Xóa `sign`, tái tạo các byte JSON đã được ghi chép, tính HMAC-SHA256 và so sánh trong thời gian cố định.\n4. Xác thực các định danh, chuỗi số thập phân và giá trị trạng thái cần thiết.\n5. Chèn nguyên tử một bản ghi hộp thư/idempotency. Nếu đã tồn tại, trả về HTTP 200 mà không lặp lại các tác động phụ.\n6. Cam kết thay đổi đơn hàng/sổ cái và đưa vào hàng đợi email, phân tích hoặc thông báo không quan trọng.\n7. Trả về HTTP 200 nhanh chóng.\n\nKhông gọi các dịch vụ bên thứ ba chậm trong khi giữ giao dịch idempotency. Một thời gian chờ sau khi bạn cam kết nhưng trước khi trả về có thể gây ra việc thử lại; bản sao phải quan sát khóa hộp thư đã cam kết và trở thành thao tác không.\n\n### Khóa idempotency được đề xuất\n\n| Sự kiện | Danh tính chính | Ghi chú |\n|-------|------------------|-------|\n| Phiên thanh toán | `uuid` + bằng chứng trạng thái/phiên bản | Cùng một hóa đơn có thể phát ra nhiều thay đổi trạng thái hợp pháp. |\n| Thanh toán bù một phần | hóa đơn `uuid` + `txid` | Có thể có nhiều chuyển khoản thuộc cùng một hóa đơn chưa thanh toán đầy đủ. |\n| Nạp ví tĩnh | mạng + `txid` | `order_id` được sử dụng lại cho mỗi lần nạp vào ví đó. |\n| Chi trả | chi trả `uuid` + trạng thái | Không bao giờ tạo chi trả thứ hai từ logic thử lại webhook. |\n\nNếu sơ đồ của bạn không có id sự kiện, lưu trữ băm payload đã xác minh như bằng chứng kiểm toán bổ sung, nhưng không thay thế các nhận dạng kinh doanh ở trên bằng dấu thời gian.\n\n## Sắp xếp và đối chiếu\n\nGiao hàng ít nhất một lần và các thông báo trạng thái có thể xảy ra đồng thời. Thực hiện các quy tắc nghiệp vụ theo thứ tự tăng dần thay vì “yêu cầu cuối cùng thắng”:\n\n- không bao giờ chuyển một đơn hàng đã hoàn thành trở lại `check` vì một sự kiện cũ đến muộn;\n- không bao giờ đưa một khoản thanh toán đã ghi nhận trở lại `awaiting_confirmation` khi sự kiện đó đến muộn;\n- cho phép `underpaid_check` nhận thêm các txid mà không lặp lại các khoản tín dụng trước đó;\n- xem `paid` và `overpaid` như các trạng thái thanh toán thành công, đồng thời giữ nguyên các số tiền khác nhau của chúng;\n- giữ `underpaid` như kết quả thanh toán một phần cuối cùng trừ khi API có thẩm quyền sau đó báo cáo trạng thái khác;\n- điều hướng `aml_lock` để xem xét và không để một nhân viên thử lại chung thực hiện nó;\n- truy vấn thông tin thanh toán/chi trả bất cứ khi nào chuyển đổi không khả thi, thiếu bối cảnh, hoặc không rõ ràng về tài chính.\n\nChạy một cuộc đối chiếu theo lịch ngay cả khi việc gửi webhook có vẻ ổn định. So sánh trạng thái thiết bị đầu cuối cục bộ và số tiền đã ghi có với `/v1/payment/info`, `/v1/static-wallet/transactions`, hoặc `/v1/payout/status/{uuid}` và cảnh báo các khác biệt thay vì âm thầm ghi đè lịch sử sổ cái.\n\n## Bảo mật điểm cuối webhook\n\n- Yêu cầu HTTPS và giữ callback có thể truy cập công khai; các mục tiêu callback riêng/loopback sẽ bị từ chối trong quá trình tạo thanh toán.\n- Thực thi giới hạn kích thước thân yêu cầu nhỏ và kiểu nội dung JSON.\n- Giới hạn tốc độ trước khi thực hiện công việc tốn kém, nhưng để đủ khoảng trống cho các đợt bùng phát hợp lý và thử lại.\n- Không bao giờ cho phép một webhook chỉ dựa trên địa chỉ IP nguồn. Danh sách trắng mạng là một biện pháp phòng thủ nhiều lớp; xác minh HMAC là bắt buộc.\n- Làm mờ `sign`, khóa API, địa chỉ theo yêu cầu của chính sách, và dữ liệu cá nhân từ nhật ký ứng dụng.\n- Giữ cả khóa hiện tại và khóa thay thế đã được lên lịch sẵn có sẵn trong thời gian luân phiên có kiểm soát; không bao giờ đoán khóa nào đã ký một sự kiện.\n- Trả về một thông báo lỗi chung khi chữ ký không hợp lệ để điểm cuối không trở thành một kênh tra cứu khóa hoặc tài khoản."
+  },
+  {
+    "slug": "ai-integration",
+    "locale": "vi",
+    "title": "Tích hợp với AI",
+    "description": "Tích hợp 2328.io vào ứng dụng của bạn trong vài phút bằng các trợ lý AI như Claude, ChatGPT, Cursor và GitHub Copilot.",
+    "headings": [
+      {
+        "level": 2,
+        "text": "Vì sao nên dùng AI để tích hợp",
+        "slug": "why-use-ai-to-integrate"
+      },
+      {
+        "level": 2,
+        "text": "Tài liệu thân thiện với máy",
+        "slug": "machine-readable-docs"
+      },
+      {
+        "level": 2,
+        "text": "Tài liệu máy chủ MCP",
+        "slug": "documentation-mcp-server"
+      },
+      {
+        "level": 3,
+        "text": "Công cụ MCP",
+        "slug": "mcp-tools"
+      },
+      {
+        "level": 3,
+        "text": "Tài nguyên MCP",
+        "slug": "mcp-resources"
+      },
+      {
+        "level": 3,
+        "text": "MCP nhắc",
+        "slug": "mcp-prompts"
+      },
+      {
+        "level": 3,
+        "text": "Quy trình làm việc của tác nhân được khuyến nghị",
+        "slug": "recommended-agent-workflow"
+      },
+      {
+        "level": 2,
+        "text": "Bắt đầu nhanh với Claude hoặc ChatGPT",
+        "slug": "quick-start-with-claude-or-chatgpt"
+      },
+      {
+        "level": 3,
+        "text": "Bước 1 — Cung cấp tài liệu",
+        "slug": "step-1-provide-the-docs"
+      },
+      {
+        "level": 3,
+        "text": "Bước 2 — Mô tả stack của bạn",
+        "slug": "step-2-describe-your-stack"
+      },
+      {
+        "level": 3,
+        "text": "Bước 3 — Xem xét và kiểm thử",
+        "slug": "step-3-review-and-test"
+      },
+      {
+        "level": 2,
+        "text": "Tích hợp với IDE",
+        "slug": "ide-integrations"
+      },
+      {
+        "level": 3,
+        "text": "Cursor",
+        "slug": "cursor"
+      },
+      {
+        "level": 3,
+        "text": "GitHub Copilot",
+        "slug": "github-copilot"
+      },
+      {
+        "level": 3,
+        "text": "Windsurf / Continue / các trợ lý khác",
+        "slug": "windsurf-continue-other-assistants"
+      },
+      {
+        "level": 2,
+        "text": "Claude API (Agent SDK)",
+        "slug": "claude-api-agent-sdk"
+      },
+      {
+        "level": 2,
+        "text": "Các prompt mẫu hoạt động tốt",
+        "slug": "example-prompts-that-work-well"
+      },
+      {
+        "level": 2,
+        "text": "Best practices cho tích hợp có hỗ trợ của AI",
+        "slug": "best-practices-for-ai-assisted-integration"
+      }
+    ],
+    "markdown": "Tài liệu 2328.io được xây dựng theo hướng **thân thiện với LLM**. Bạn có thể đưa toàn bộ tài liệu API cho bất kỳ trợ lý AI hiện đại nào và để nó tạo ra một bản tích hợp hoạt động được trong ngôn ngữ bạn chọn — PHP, Node.js, Python, Go, Rust — chỉ trong vài phút thay vì hàng giờ.\n\nTrang này giải thích cách thực hiện hiệu quả.\n\n## Vì sao nên dùng AI để tích hợp\n\n- **Onboarding nhanh hơn** — bỏ qua phần boilerplate, đi thẳng vào logic nghiệp vụ\n- **Ký yêu cầu chính xác** — AI tái tạo đáng tin cậy việc ký HMAC-SHA256 trong mọi ngôn ngữ\n- **Webhook handlers** — sinh ra phần xác minh chữ ký và các handler idempotent ngay lập tức\n- **Cập nhật mới nhất** — `llms-full.txt` của chúng tôi được tái tạo sau mỗi lần cập nhật tài liệu, vì vậy bạn luôn có schema hiện hành\n\n## Tài liệu thân thiện với máy\n\nChúng tôi xuất bản ba endpoint theo chuẩn [llmstxt.org](https://llmstxt.org):\n\n| Endpoint | Purpose |\n|----------|---------|\n| [`/llms.txt`](https://2328.io/llms.txt) | Mục lục ngắn của toàn bộ tài liệu kèm liên kết |\n| [`/llms-full.txt`](https://2328.io/llms-full.txt) | Toàn bộ tài liệu trong một file duy nhất — dán vào chat AI của bạn |\n| [`/md/{locale}/{slug}`](https://2328.io/md/en/payments) | Bất kỳ trang nào ở dạng Markdown thuần |\n\nMọi trang HTML đều phơi bày `<link rel=\"alternate\" type=\"text/markdown\">` trỏ đến phiên bản Markdown, để các AI crawler tự khám phá.\n\n## Tài liệu máy chủ MCP\n\nCác tác nhân AI hỗ trợ [Model Context Protocol](https://modelcontextprotocol.io) có thể kết nối trực tiếp tới:\n\n```\nhttps://mcp.2328.io/doc\n```\n\nĐiểm cuối là công khai, chỉ đọc và không yêu cầu khóa API thương nhân. Nó chỉ phục vụ kiến thức tài liệu; không thể kiểm tra số dư, tạo thanh toán hoặc chuyển quỹ.\n\nCấu hình MCP từ xa chung:\n\n```json\n{\n  \"mcpServers\": {\n    \"2328-docs\": {\n      \"url\": \"https://mcp.2328.io/doc\"\n    }\n  }\n}\n```\n\nCú pháp cấu hình chính xác khác nhau tùy theo khách hàng MCP. Sử dụng HTTP có thể phát trực tuyến và hướng khách hàng đến URL ở trên.\n\n### Công cụ MCP\n\n| Công cụ | Khi nào một tác nhân nên sử dụng nó |\n|------|------------------------------|\n| `list_docs` | Khám phá tất cả các chủ đề tài liệu và URI tài nguyên. |\n| `search_docs` | Tìm câu trả lời theo từng mục với các trích dẫn được xếp hạng và liên kết tài nguyên trực tiếp. |\n| `get_doc` | Đọc phiên bản portable-Markdown đầy đủ của một trang. |\n| `get_integration_guide` | Xây dựng kế hoạch hướng dẫn cho thanh toán lưu trữ, H2H, hóa đơn crypto chính xác, ví tĩnh, tự động chuyển đổi, chuyển đổi thủ công hoặc thanh toán. |\n\nTất cả kết quả công cụ bao gồm JSON có cấu trúc cũng như văn bản dễ đọc cho con người. Kết quả tìm kiếm trả về các mục `resource_link` để các tác nhân chỉ lấy những trang họ cần thay vì tải toàn bộ kho tài liệu.\n\n### Tài nguyên MCP\n\n| Tài nguyên | Mục đích |\n|----------|---------|\n| `docs://2328/index` | Chỉ mục dịch vụ và tài liệu có thể đọc được bằng máy. |\n| `docs://2328/en/full` | Tham chiếu tích hợp Tiếng Anh hoàn chỉnh với các đoạn mã chia sẻ được mở rộng. |\n| `docs://2328/{locale}/{slug}` | Một trang được địa phương hóa; các bản dịch còn thiếu sẽ quay về Tiếng Anh. |\n\nMẫu tài nguyên hỗ trợ hoàn thành vùng và slug, cho phép các khách hàng tương thích phát hiện URI hợp lệ mà không cần đoán.\n\n### MCP nhắc\n\n- `integrate-2328` bảo một tác nhân đọc hướng dẫn đúng và tạo mã triển khai, kiểm tra, cấu hình và danh sách kiểm tra đi vào hoạt động.\n- `review-2328-integration` yêu cầu một tác nhân xem xét mã hiện có về ký, phạm vi người thuê/dự án, xử lý thập phân, tính lặp lại, sắp xếp webhook, thời gian chờ không rõ ràng, và các khoảng trống đối chiếu.\n\n### Quy trình làm việc của tác nhân được khuyến nghị\n\n1. Sử dụng `get_integration_guide` cho mẫu tích hợp đã chọn.\n2. Đọc mọi trang liên kết có tài nguyên MCP hoặc `get_doc`.\n3. Sử dụng `search_docs` cho các câu hỏi cụ thể về framework hoặc các trường hợp đặc biệt.\n4. Thực hiện kiểm tra ký và webhook trước các lệnh gọi API.\n5. Xem xét kết quả với `review-2328-integration`.\n6. Thử các giao dịch thực nhỏ trong môi trường kiểm soát; truy cập tài liệu MCP không chứng minh khả năng kết nối API sản xuất.\n\n> **WARNING:** Tài liệu MCP là nguồn kiến thức tích hợp, không phải MCP của ví. Không bao giờ dán khóa API, khóa thanh toán, bí mật webhook, dữ liệu cá nhân của khách hàng, hoặc payload sản xuất vào tham số công cụ hoặc lời nhắc.\n\n## Bắt đầu nhanh với Claude hoặc ChatGPT\n\n### Bước 1 — Cung cấp tài liệu\n\nMở một chat mới và dán nội dung của [`llms-full.txt`](https://2328.io/llms-full.txt) làm tin nhắn đầu tiên, hoặc đơn giản chia sẻ link nếu mô hình có thể fetch nó.\n\n### Bước 2 — Mô tả stack của bạn\n\nNói cho trợ lý biết bạn đang xây dựng gì:\n\n```\nI'm building a Laravel 11 application. I need to:\n1. Create a payment for an order (amount in USD, user pays in USDT TRC20)\n2. Handle the webhook and credit the user's balance\n3. Store payment records in a `payments` table\n\nUse the 2328.io API above. Include HMAC signing, webhook signature\nverification, and idempotency.\n```\n\n### Bước 3 — Xem xét và kiểm thử\n\nTrợ lý sẽ tạo ra một controller, một service class và một webhook handler. Trước khi triển khai:\n\n- Kiểm tra rằng `apiSign()` mã hóa thân yêu cầu thành Base64 **trước** HMAC-SHA256\n- Kiểm tra rằng các webhook handler gọi `hash_equals()` (không phải `===`) để so sánh chữ ký\n- Đảm bảo handler là idempotent — kiểm tra `order_id` / `txid` trước khi ghi có\n- Kiểm thử với một thanh toán thực nhỏ trên môi trường dev trước\n\n> **WARNING:** Đừng bao giờ triển khai mã thanh toán do AI sinh ra mà chưa rà soát logic ký và xác minh webhook. Đây là những ranh giới bảo mật quan trọng.\n\n## Tích hợp với IDE\n\n### Cursor\n\nThêm tài liệu làm nguồn docs tùy biến trong cài đặt Cursor:\n\n```\nSettings → Features → Docs → Add new doc\nURL: https://2328.io/api\n```\n\nSau đó trong chat, đặt tiền tố cho câu hỏi của bạn bằng `@2328.io`:\n\n```\n@2328.io generate a webhook handler in Next.js App Router\nwith signature verification and idempotent credit logic\n```\n\n### GitHub Copilot\n\nCopilot Chat có thể đọc trực tiếp `llms-full.txt`:\n\n```\n#fetch https://2328.io/llms-full.txt\n\nUsing the 2328.io API docs above, implement a payout endpoint\nin Express that withdraws USDT BEP20 to a user-supplied address.\n```\n\n### Windsurf / Continue / các trợ lý khác\n\nBất kỳ trợ lý nào hỗ trợ context theo URL hoặc đính kèm file đều hoạt động theo cùng cách — đính kèm `llms-full.txt` và mô tả mục tiêu của bạn.\n\n## Claude API (Agent SDK)\n\nNếu bạn đang xây dựng agent hoặc chatbot riêng cần tương tác với 2328.io, hãy nạp tài liệu một lần vào system prompt:\n\n```python\nfrom anthropic import Anthropic\nimport urllib.request\n\ndocs = urllib.request.urlopen(\n    \"https://2328.io/llms-full.txt\"\n).read().decode()\n\nclient = Anthropic()\n\nresponse = client.messages.create(\n    model=\"claude-opus-4-7\",\n    max_tokens=4096,\n    system=f\"\"\"You are an integration assistant for 2328.io.\nUse the API reference below to answer questions and generate code.\n\n<docs>\n{docs}\n</docs>\"\"\",\n    messages=[\n        {\"role\": \"user\", \"content\": \"Write a Python function that creates a USDT payment\"}\n    ],\n)\n\nprint(response.content[0].text)\n```\n\n> **INFO:** File tài liệu đầy đủ chỉ khoảng ~15 KB — thấp hơn rất nhiều so với giới hạn context của các mô hình hiện đại. Bạn có thể cache nó ở phía mình và làm mới một lần mỗi ngày.\n\n## Các prompt mẫu hoạt động tốt\n\nSao chép những prompt này vào Claude, ChatGPT hoặc AI IDE của bạn sau khi đã chia sẻ `llms-full.txt`:\n\n**Tích hợp backend đầy đủ:**\n```\nBuild a Node.js + Express service that exposes two routes:\n- POST /checkout → creates a 2328.io payment and returns the payment URL\n- POST /webhook/2328 → verifies the signature and marks the order as paid\nUse TypeScript, Zod for validation, and a simple in-memory store.\n```\n\n**Công cụ rút tiền:**\n```\nWrite a CLI in Go that takes a currency, network, amount, and address\nand creates a payout via the 2328.io Payout API. Use a separate payout\nAPI key from env. Poll the status endpoint until the payout is completed.\n```\n\n**Ví tĩnh cho việc nạp tiền của người dùng:**\n```\nI have a Django app where users deposit USDT TRC20 to top up their balance.\nEach user should have a permanent deposit address. Implement this using\n2328.io static wallets, including the webhook handler that credits their\nbalance when a deposit arrives.\n```\n\n## Best practices cho tích hợp có hỗ trợ của AI\n\n- **Bắt đầu từ `llms-full.txt`** — nó được thiết kế cho context LLM, không có boilerplate\n- **Cụ thể về stack của bạn** — framework, phiên bản ngôn ngữ, ORM\n- **Yêu cầu test** — AI rất giỏi sinh ra unit test cho logic ký\n- **Kiểm tra kỹ phần xử lý lỗi** — AI đôi khi bỏ qua các nhánh thất bại\n- **Rà soát mã chữ ký bằng tay** — đây là phần duy nhất *bắt buộc* phải chính xác\n- **Refresh định kỳ** — nếu API của chúng tôi thay đổi, fetch lại `llms-full.txt` và prompt lại"
+  },
+  {
+    "slug": "payments",
+    "locale": "vi",
+    "title": "Payment API",
+    "description": "Tạo và quản lý các phiên thanh toán tiền điện tử với Payment API của 2328.io.",
+    "headings": [
+      {
+        "level": 2,
+        "text": "Tạo thanh toán",
+        "slug": "create-payment"
+      },
+      {
+        "level": 3,
+        "text": "Tham số yêu cầu",
+        "slug": "request-parameters"
+      },
+      {
+        "level": 3,
+        "text": "Phản hồi",
+        "slug": "response"
+      },
+      {
+        "level": 2,
+        "text": "Thanh toán được lưu trữ, H2H, và số lượng tiền điện tử chính xác",
+        "slug": "hosted-checkout-h2h-and-exact-crypto-amounts"
+      },
+      {
+        "level": 3,
+        "text": "Thanh toán được lưu trữ với lựa chọn người thanh toán",
+        "slug": "hosted-checkout-with-payer-choice"
+      },
+      {
+        "level": 3,
+        "text": "Hóa đơn H2H trực tiếp",
+        "slug": "direct-address-h2h-invoice"
+      },
+      {
+        "level": 3,
+        "text": "Hóa đơn cho một số tiền crypto chính xác",
+        "slug": "invoice-for-an-exact-crypto-amount"
+      },
+      {
+        "level": 2,
+        "text": "Tính đơn nhất và các lần thử lại",
+        "slug": "idempotency-and-retries"
+      },
+      {
+        "level": 2,
+        "text": "Các trường hợp thanh toán đặc biệt",
+        "slug": "payment-edge-cases"
+      },
+      {
+        "level": 2,
+        "text": "Thông tin thanh toán",
+        "slug": "payment-info"
+      },
+      {
+        "level": 3,
+        "text": "Tham số yêu cầu",
+        "slug": "request-parameters-info"
+      },
+      {
+        "level": 2,
+        "text": "Danh sách thanh toán",
+        "slug": "payment-list"
+      },
+      {
+        "level": 3,
+        "text": "Tham số yêu cầu",
+        "slug": "request-parameters-list"
+      }
+    ],
+    "markdown": "Payment API cho phép bạn tạo phiên thanh toán, chuyển hướng khách hàng đến trang checkout được hosted và theo dõi trạng thái thanh toán.\n\n## Tạo thanh toán\n\nTạo một phiên thanh toán và trả về URL để khách hàng thanh toán.\n\n### Tham số yêu cầu\n\n| Field | Type | Required | Description | Values |\n|-------|------|----------|-------------|--------|\n| `amount` | decimal | yes | Số tiền thanh toán theo đơn vị tiền tệ, ví dụ `100.00` |  |\n| `currency` | string | yes | Tiền pháp định (USD, EUR, RUB, …) hoặc tiền điện tử (USDT, TRX, BTC, …) | `USD`, `EUR`, `RUB`, `KZT`, `UAH`, `UZS`, `USDT`, `USDC`, `BTC`, `ETH`, `GRAM`, `SOL`, `TRX`, `BNB`, `POL`, `LTC`, `DASH`, `DOGE`, `ZEC`, `XRP`, `XMR` |\n| `order_id` | string | yes | ID đơn hàng của bạn, ví dụ `ORDER-12345` (tối đa 128 ký tự) |  |\n| `to_currency` | string | no | Tiền điện tử được chọn trước | `USDT`, `USDC`, `BTC`, `ETH`, `GRAM`, `SOL`, `TRX`, `BNB`, `POL`, `LTC`, `DASH`, `DOGE`, `ZEC`, `XRP`, `XMR` |\n| `network` | string | no\\* | Mã mạng (bắt buộc nếu `to_currency` được đặt hoặc `currency` là tiền điện tử) | `TRX-TRC20`, `ETH-ERC20`, `BASE`, `BSC-BEP20`, `AVAX-C`, `POL-MATIC`, `TON`, `SOL`, `BTC`, `LTC`, `DASH`, `DOGE`, `ZEC`, `XRP`, `XMR` |\n| `url_return` | string | no | URL chuyển hướng sau khi thanh toán, ví dụ `https://your-site.com/return` |  |\n| `url_success` | string | no | Phương án thay thế cho `url_return` |  |\n| `url_callback` | string | yes | URL nhận thông báo webhook, ví dụ `https://your-site.com/webhook` |  |\n| `invite_code` | string | no | Mã người giới thiệu |  |\n| `fee_split` | decimal | no | Tỷ lệ phí merchant chuyển sang cho người trả, 0–100 (%). 0 = merchant trả toàn bộ, 100 = người trả gánh toàn bộ. Ghi đè cài đặt cấp project. **Ví dụ: `30`** (người trả gánh 30% phí). |  |\n| `price_markup` | decimal | no | Phụ phí hoặc chiết khấu trên số tiền hóa đơn, −99 đến 100 (%). Ghi đè cài đặt cấp project. **Ví dụ: `5`** (+5%) hoặc `-10` (giảm 10%). |  |\n| `description` | string \\| null | no | Mô tả không bắt buộc, tối đa 500 ký tự; ví dụ `#client1`. Mô tả thanh toán được hiển thị cho người thanh toán trên biểu mẫu thanh toán. [Mô tả giao dịch](/api/general#transaction-description). |  |\n| `ttl_seconds` | int | no | Thời gian sống của hóa đơn tính bằng giây, từ `300` (5 phút) đến `86400` (24 giờ). Sau khoảng thời gian này hóa đơn hết hạn và không thể thanh toán được nữa. Mặc định: `3600` (1 giờ). **Ví dụ: `3600`**. |  |\n\n### Phản hồi\n\n```json\n{\n  \"state\": 0,\n  \"result\": {\n    \"uuid\": \"abc123-def456-...\",\n    \"order_id\": \"ORDER-12345\",\n    \"description\": \"#client1\",\n    \"amount\": \"100.00\",\n    \"currency\": \"USD\",\n    \"amount_usd\": \"100.00\",\n    \"exchange_rate\": null,\n    \"url\": \"https://2328.io/pay/abc123-def456-...\",\n    \"tg_deeplink\": \"https://t.me/my2328bot?start=pay_abc123-def456-...\",\n    \"expires_at\": \"2026-01-11T21:00:00Z\",\n    \"created_at\": \"2026-01-11T20:00:00Z\",\n    \"payer_currency\": \"USDT\",\n    \"payer_amount\": \"100.50\",\n    \"network\": \"TRX-TRC20\",\n    \"address\": \"TXYZabc123...\",\n    \"payment_status\": \"check\",\n    \"txid\": null,\n    \"payment_amount\": null,\n    \"qr\": \"data:image/png;base64,iVBORw0...\"\n  }\n}\n```\n\n> **INFO:** `description` — Mô tả đã lưu hoặc `null`, được trả về bởi các endpoint đã xác thực dưới đây. [Mô tả giao dịch](/api/general#transaction-description).\n> \n> `POST /v1/payment`; `POST /v1/payment/info`; `POST /v1/payment/list`.\n\n- Chuyển hướng khách hàng đến `result.url` để hoàn tất thanh toán.\n- `tg_deeplink` — deeplink Telegram bot để thanh toán qua Telegram MiniApp.\n- `qr` — QR code mã hóa Base64 (data URI) của địa chỉ nạp tiền. Có giá trị khi địa chỉ đã được gán (khi `network` được đặt cùng với `to_currency`, hoặc khi `currency` là tiền điện tử); ngược lại là `null`.\n- `txid`, `payment_amount` — `null` cho đến khi khách hàng trả tiền. Được điền vào sau khi giao dịch được phát hiện trên chuỗi. Lắng nghe webhook `payment_status: paid` để biết thời điểm.\n- `exchange_rate` — `null` nếu việc quy đổi chưa áp dụng được (ví dụ tỷ giá fiat → crypto chưa được chốt). Được điền vào khi đã chọn được tiền của người trả.\n\n> Use your project UUID and the endpoint-appropriate API key from the merchant dashboard.\n\n#### Interactive request: `POST /v1/payment`\n  - `amount` (decimal, required)\n  - `currency` (enum, required): USD,EUR,RUB,KZT,UAH,UZS,USDT,USDC,BTC,ETH,GRAM,SOL,TRX,BNB,POL,LTC,DASH,DOGE,ZEC,XRP,XMR\n  - `order_id` (string, required)\n  - `to_currency` (enum): USDT,USDC,BTC,ETH,GRAM,SOL,TRX,BNB,POL,LTC,DASH,DOGE,ZEC,XRP,XMR\n  - `network` (enum): TRX-TRC20,ETH-ERC20,BASE,BSC-BEP20,AVAX-C,POL-MATIC,TON,SOL,BTC,LTC,DASH,DOGE,ZEC,XRP,XMR\n  - `url_return` (string)\n  - `url_success` (string)\n  - `url_callback` (string, required)\n  - `invite_code` (string)\n  - `fee_split` (decimal)\n  - `price_markup` (decimal)\n  - `description` (string)\n  - `ttl_seconds` (integer)\n\n## Thanh toán được lưu trữ, H2H, và số lượng tiền điện tử chính xác\n\nCùng một điểm cuối hỗ trợ ba kiểu hóa đơn khác nhau. Chọn một cách có chủ đích; không trộn lẫn ngữ nghĩa số lượng của chúng.\n\n### Thanh toán được lưu trữ với lựa chọn người thanh toán\n\nGửi `amount`, `currency`, `order_id`, và `url_callback`, nhưng bỏ qua `to_currency` và `network`. Phản hồi chứa `result.url`; `address`, `qr`, và đôi khi các trường người thanh toán vẫn `null` cho đến khi người thanh toán chọn hướng trên trang được lưu trữ.\n\n```json\n{\n  \"amount\": \"125.00\",\n  \"currency\": \"EUR\",\n  \"order_id\": \"ORDER-2026-1042\",\n  \"description\": \"#client1\",\n  \"url_callback\": \"https://merchant.example/webhooks/2328\",\n  \"url_return\": \"https://merchant.example/orders/ORDER-2026-1042\"\n}\n```\n\n### Hóa đơn H2H trực tiếp\n\nGửi cả `to_currency` và `network`. 2328.io tạo hóa đơn blockchain trong quá trình gọi API, vì vậy một phản hồi thành công có thể được hiển thị trong trang thanh toán của bạn mà không cần chuyển hướng khách hàng.\n\n```json\n{\n  \"amount\": \"100.00\",\n  \"currency\": \"USD\",\n  \"to_currency\": \"USDT\",\n  \"network\": \"TRX-TRC20\",\n  \"order_id\": \"ORDER-2026-1043\",\n  \"description\": \"#client1\",\n  \"url_callback\": \"https://merchant.example/webhooks/2328\"\n}\n```\n\nHiển thị các giá trị này chính xác như được trả về:\n\n- `payer_amount` và `payer_currency` — hướng dẫn thanh toán;\n- `network` và `address` — điểm đến duy nhất cho hóa đơn này;\n- `qr` — một URI dữ liệu cho cùng địa chỉ;\n- `expires_at` — hạn chót của hóa đơn;\n- `url` — một phương án dự phòng hữu ích được lưu trữ khi trang thanh toán tùy chỉnh không thể hoàn tất.\n\n> **DANGER:** Không bao giờ tạo hoặc thay thế một địa chỉ, tái sử dụng địa chỉ từ hóa đơn khác, hoặc tính toán `payer_amount` từ giá công khai. Phản hồi API là có thẩm quyền.\n\n### Hóa đơn cho một số tiền crypto chính xác\n\nĐặt tiền điện tử vào `currency` khi chính hóa đơn được định giá bằng crypto:\n\n```json\n{\n  \"amount\": \"25.000000\",\n  \"currency\": \"USDT\",\n  \"network\": \"TRX-TRC20\",\n  \"order_id\": \"ORDER-2026-1044\",\n  \"description\": \"#client1\",\n  \"url_callback\": \"https://merchant.example/webhooks/2328\"\n}\n```\n\nGiá trị crypto yêu cầu được giữ nguyên trong `payer_currency` / `payer_amount`. Dịch vụ cũng có thể duy trì giá trị USD nội bộ cho mục kế toán và trường tỷ giá; không thay thế hướng dẫn crypto chính xác đó bằng giá trị này. Giữ nguyên chuỗi số thập phân trả về, bao gồm cả số thập phân cuối.\n\nĐối với một loại tiền điện tử chỉ có một mạng được hỗ trợ, mạng có thể được chọn tự động. Vẫn nên cung cấp `network` một cách rõ ràng để có sự tích hợp xác định. Đối với các tài sản đa mạng như stablecoin, luôn luôn gửi nó.\n\n## Tính đơn nhất và các lần thử lại\n\n`order_id` áp dụng cho dự án thương gia đã xác thực và đóng vai trò như khóa đơn nhất khi tạo. Nếu một khoản thanh toán đã tồn tại, API sẽ trả về phiên đó cùng với `state: 0`.\n\n> **WARNING:** Một lần thử lại với cùng `order_id` có **not** nghĩa là “cập nhật hóa đơn này.” Các trường thay đổi về số tiền, tiền tệ, callback, đánh dấu thêm, TTL hoặc hướng có thể bị bỏ qua vì phiên hiện tại được trả về. Lưu giữ yêu cầu đầu tiên và từ chối các lần thử lại xung đột trong ứng dụng của bạn.\n\nThuật toán tạo được khuyến nghị:\n\n1. Chèn nỗ lực thanh toán cục bộ của bạn và `order_id` duy nhất vào một giao dịch cơ sở dữ liệu.\n2. Gửi yêu cầu API đã ký.\n3. Lưu lại `uuid` được trả về và phản hồi đầy đủ.\n4. Nếu kết quả HTTP bị mất, thử lại yêu cầu giống hệt hoặc truy vấn `/v1/payment/info` bằng `order_id`.\n5. Không bao giờ tạo đơn hàng cục bộ thứ hai chỉ vì yêu cầu từ phía trên bị hết thời gian.\n\n## Các trường hợp thanh toán đặc biệt\n\n| Tình huống | Xử lý chính xác |\n|-----------|------------------|\n| `address` / `qr` là `null` | Hướng người trả tiền chưa được khởi tạo. Chuyển hướng đến `url`, hoặc tạo hóa đơn H2H mới được chỉ định chính xác với một `order_id` mới. |\n| Lỗi xác thực HTTP `400` | Đọc trường cấp `errors`; không thử lại với dữ liệu đầu vào không thay đổi. |\n| HTTP `429` | Thử lại với độ trễ lũy thừa kèm nhiễu (jittered exponential backoff) và giữ nguyên `order_id`. |\n| HTTP `503` / `direction_disabled` | Làm mới `/v1/directions`; tạm thời ẩn hướng hoặc thử lại sau. |\n| Yêu cầu của client hết thời gian chờ | Xem kết quả là không xác định. Tra cứu bằng `order_id` trước khi tạo bất cứ thứ gì khác. |\n| `awaiting_confirmation` | Giao dịch của người trả đã lên mạng và đang chờ xác nhận. Lưu `txid`, hiển thị trạng thái chờ và đợi `paid` / `overpaid`. |\n| `underpaid_check` | Lưu sự kiện một phần và chờ nạp thêm hoặc trạng thái sau. Không ghi có hai lần khi có thêm txid. |\n| `underpaid` | Trạng thái thanh toán thiếu cuối cùng. Áp dụng chính sách hoàn thành/kiểm tra thủ công đã cấu hình cho số tiền thực tế được ghi có. |\n| `overpaid` | Thanh toán thành công với số dư dư thừa. Thực hiện một cách idempotent và giữ số tiền thực tế để đối chiếu/chính sách hoàn trả. |\n| `aml_lock` | Không thực hiện hoặc giải phóng tiền tự động; chuyển hướng đến quy trình tuân thủ/hỗ trợ. |\n| `cancel` | Hóa đơn đã hết hạn hoặc bị hủy. Không suy luận rằng việc chuyển khoản chậm trên chuỗi là không thể; đối chiếu bất kỳ sự kiện sau này nào với bộ phận hỗ trợ. |\n\nURL trả về của trình duyệt chỉ để điều hướng. Khách hàng có thể mở nó mà không cần thanh toán, đóng nó sau khi thanh toán, hoặc phát lại sau. Chỉ trạng thái API/webhook đã được xác minh mới có thể xử lý đơn hàng của thương nhân.\n\n## Thông tin thanh toán\n\nLấy trạng thái thanh toán hiện tại theo `uuid` hoặc `order_id`.\n\n### Tham số yêu cầu\n\n| Field | Type | Required | Description | Values |\n|-------|------|----------|-------------|--------|\n| `uuid` | string | yes\\* | UUID của thanh toán (lấy từ `result.uuid` khi tạo) |  |\n| `order_id` | string | yes\\* | ID đơn hàng của bạn |  |\n\n> **INFO:** Phải cung cấp ít nhất một trong `uuid` hoặc `order_id`.\n\nKhi giao dịch của người trả đang chờ xác nhận từ mạng, phản hồi trả về `payment_status: awaiting_confirmation` với `txid` đã được điền và đối tượng `confirmations` (xem [References](/api/references#confirmation-progress)).\n\n#### Interactive request: `POST /v1/payment/info`\n  - `uuid` (string)\n  - `order_id` (string)\n\n> **INFO:** `result.confirmations` được trả về khi có tiến trình xác nhận. `current` là số xác nhận đã ghi nhận và `required` là số xác nhận cần thiết. Trường này bị lược bỏ khi không có dữ liệu.\n\n```json\n{\n  \"confirmations\": {\n    \"current\": 12,\n    \"required\": 20\n  }\n}\n```\n\n## Danh sách thanh toán\n\nLấy danh sách tất cả thanh toán có hỗ trợ lọc và phân trang.\n\n### Tham số yêu cầu\n\n| Field | Type | Required | Description | Values |\n|-------|------|----------|-------------|--------|\n| `status` | string | no | Lọc theo trạng thái thanh toán (xem [References](/api/references)) | `pending`, `check`, `awaiting_confirmation`, `paid`, `underpaid_check`, `underpaid`, `overpaid`, `cancel` |\n| `date_from` | date | no | Ngày bắt đầu (YYYY-MM-DD), ví dụ `2026-01-01` |  |\n| `date_to` | date | no | Ngày kết thúc (YYYY-MM-DD), ví dụ `2026-01-31` |  |\n| `page` | int | no | Số trang, mặc định `1` |  |\n| `per_page` | int | no | Số mục mỗi trang, mặc định `15`, tối đa `5000` |  |\n\n#### Interactive request: `POST /v1/payment/list`\n  - `status` (enum): pending,check,awaiting_confirmation,paid,underpaid_check,underpaid,overpaid,cancel\n  - `date_from` (string)\n  - `date_to` (string)\n  - `page` (integer)\n  - `per_page` (integer)"
+  },
+  {
+    "slug": "payouts",
+    "locale": "vi",
+    "title": "Payout API",
+    "description": "Gửi rút tiền từ số dư merchant đến bất kỳ địa chỉ blockchain nào.",
+    "headings": [
+      {
+        "level": 2,
+        "text": "Tạo rút tiền",
+        "slug": "create-payout"
+      },
+      {
+        "level": 3,
+        "text": "Tham số yêu cầu",
+        "slug": "request-parameters"
+      },
+      {
+        "level": 3,
+        "text": "Ví dụ yêu cầu",
+        "slug": "request-examples"
+      },
+      {
+        "level": 3,
+        "text": "Ví dụ phản hồi",
+        "slug": "response-example"
+      },
+      {
+        "level": 2,
+        "text": "Tính toán rút tiền",
+        "slug": "calculate-payout"
+      },
+      {
+        "level": 3,
+        "text": "Tham số yêu cầu",
+        "slug": "calc-request-parameters"
+      },
+      {
+        "level": 3,
+        "text": "Ví dụ yêu cầu",
+        "slug": "calc-request-example"
+      },
+      {
+        "level": 3,
+        "text": "Ví dụ phản hồi",
+        "slug": "calc-response-example"
+      },
+      {
+        "level": 2,
+        "text": "Thông tin rút tiền",
+        "slug": "payout-info"
+      },
+      {
+        "level": 2,
+        "text": "Trạng thái rút tiền",
+        "slug": "payout-status"
+      },
+      {
+        "level": 3,
+        "text": "Tham số đường dẫn",
+        "slug": "path-parameters"
+      },
+      {
+        "level": 3,
+        "text": "Ví dụ phản hồi",
+        "slug": "response-example-status"
+      },
+      {
+        "level": 2,
+        "text": "Trường phản hồi",
+        "slug": "response-fields"
+      },
+      {
+        "level": 2,
+        "text": "Trạng thái rút tiền",
+        "slug": "payout-statuses"
+      },
+      {
+        "level": 2,
+        "text": "Loại lỗi",
+        "slug": "error-types"
+      },
+      {
+        "level": 2,
+        "text": "Thông báo webhook",
+        "slug": "webhook-notifications"
+      },
+      {
+        "level": 3,
+        "text": "Payload",
+        "slug": "payload"
+      }
+    ],
+    "markdown": "Payout API cho phép bạn rút tiền theo chương trình từ số dư merchant đến bất kỳ địa chỉ blockchain nào.\n\n> **WARNING:** Đối với tất cả endpoint Payout, bạn phải sử dụng một **Payout API key** riêng để tạo chữ ký `sign`. Key này khác với API key thông thường và phải được tạo trong phần cài đặt project.\n\n## Tạo rút tiền\n\nTạo một yêu cầu rút tiền từ số dư merchant.\n\n`POST /v1/payout`\n\n### Tham số yêu cầu\n\n| Field | Type | Required | Description |\n|-------|------|----------|-------------|\n| `currency` | string | yes | Đồng tiền rút (xem [References](/api/references)) |\n| `network` | string | yes | Mã mạng (xem [References](/api/references)) |\n| `amount` | string | yes | Số tiền rút |\n| `to_address` | string | yes | Địa chỉ blockchain nhận tiền |\n| `order_id` | string | no | **Idempotency key** — duy nhất trong phạm vi project. Một `POST` lặp lại với cùng `order_id` sẽ không tạo rút tiền mới — thay vào đó trả về cái đã tồn tại |\n| `description` | string \\| null | no | Mô tả không bắt buộc, tối đa 500 ký tự; ví dụ `#client1`. [Mô tả giao dịch](/api/general#transaction-description). |\n| `url_callback` | string | no | URL nhận webhook rút tiền. Bỏ trống để tắt webhook cho rút tiền này |\n| `memo` | string \\| null | no | Destination tag / memo. Hiện tại chỉ được dùng bởi mạng **TON** và **SOL**; tối đa 255 ký tự |\n| `from_currency` | string | no | Số dư nguồn sẽ bị trừ và tự động quy đổi sang `currency` tại thời điểm rút tiền. Cho phép bạn rút bằng các tài sản biến động (`BTC`, `ETH`, …) trong khi vẫn giữ số dư bằng stablecoin như `USDT` — bạn không phải tự nắm giữ tiền điện tử biến động. Truyền `\"USDT\"` để trừ từ số dư USDT |\n| `fee_option` | string | no | Cách thu phí. `deduct` (mặc định) — phí mạng + phí nền tảng được trừ vào `amount`, người nhận nhận được `amount - fees`. `add` — phí được cộng thêm, merchant bị trừ `amount + fees`, người nhận nhận đúng `amount` |\n\n> **INFO:** **Idempotency.** Trong một project, một rút tiền là duy nhất theo `order_id`. Gửi lại cùng `POST` với cùng `order_id` là **an toàn** — API trả về rút tiền hiện có thay vì tạo bản trùng lặp. Hãy luôn truyền `order_id` cho các rút tiền production.\n\n### Ví dụ yêu cầu\n\n```bash\ncurl -X POST https://api.2328.io/api/v1/payout \\\n  -H \"Content-Type: application/json\" \\\n  -H \"User-Agent: MyShop/1.0 (+https://myshop.example)\" \\\n  -H \"project: YOUR_PROJECT_UUID\" \\\n  -H \"sign: YOUR_HMAC_SIGNATURE\" \\\n  -d '{\"currency\":\"TRX\",\"network\":\"TRX-TRC20\",\"amount\":\"1.00\",\"to_address\":\"TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t\",\"order_id\":\"9ed25264-8be4-439f-acf5-2a8732538d27\",\"description\":\"#client1\",\"url_callback\":\"https://your-site.com/webhook/payout\",\"memo\":null,\"fee_option\":\"deduct\"}'\n```\n\n```php\n<?php\nfunction apiSign(string $body, string $apiKey): string {\n    return hash_hmac('sha256', base64_encode($body), $apiKey);\n}\n\n$project = 'YOUR_PROJECT_UUID';\n$apiKey  = 'YOUR_PAYOUT_API_KEY';\n\n$data = [\n    'currency'     => 'TRX',\n    'network'      => 'TRX-TRC20',\n    'amount'       => '1.00',\n    'to_address'   => 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t',\n    'order_id'     => '9ed25264-8be4-439f-acf5-2a8732538d27',\n    'description'  => '#client1',\n    'url_callback' => 'https://your-site.com/webhook/payout',\n    'memo'         => null,\n    'fee_option'   => 'deduct',\n];\n\n$body = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);\n$sign = apiSign($body, $apiKey);\n\n$ch = curl_init('https://api.2328.io/api/v1/payout');\ncurl_setopt_array($ch, [\n    CURLOPT_RETURNTRANSFER => true,\n    CURLOPT_POST           => true,\n    CURLOPT_POSTFIELDS     => $body,\n    CURLOPT_HTTPHEADER     => [\n        'Content-Type: application/json',\n        'User-Agent: MyShop/1.0 (+https://myshop.example)',\n        \"project: $project\",\n        \"sign: $sign\",\n    ],\n]);\n$response = json_decode(curl_exec($ch), true);\n```\n\n```javascript\nimport { createHmac } from \"crypto\";\n\nfunction apiSign(body, apiKey) {\n  const base64 = Buffer.from(body, \"utf8\").toString(\"base64\");\n  return createHmac(\"sha256\", apiKey).update(base64).digest(\"hex\");\n}\n\nconst PROJECT_UUID    = \"YOUR_PROJECT_UUID\";\nconst PAYOUT_API_KEY  = process.env.PAYOUT_API_KEY;\n\nconst data = {\n  currency:     \"TRX\",\n  network:      \"TRX-TRC20\",\n  amount:       \"1.00\",\n  to_address:   \"TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t\",\n  order_id:     \"9ed25264-8be4-439f-acf5-2a8732538d27\",\n  description:  \"#client1\",\n  url_callback: \"https://your-site.com/webhook/payout\",\n  memo:         null,\n  fee_option:   \"deduct\",\n};\n\nconst body = JSON.stringify(data);\nconst sign = apiSign(body, PAYOUT_API_KEY);\n\nconst res = await fetch(\"https://api.2328.io/api/v1/payout\", {\n  method: \"POST\",\n  headers: {\n    \"Content-Type\": \"application/json\",\n    \"User-Agent\":   \"MyShop/1.0 (+https://myshop.example)\",\n    project:        PROJECT_UUID,\n    sign,\n  },\n  body,\n});\nconst json = await res.json();\n```\n\n```python\nimport json\nimport hmac\nimport hashlib\nimport base64\nimport httpx\n\ndef api_sign(body: str, api_key: str) -> str:\n    b64 = base64.b64encode(body.encode(\"utf-8\")).decode()\n    return hmac.new(api_key.encode(), b64.encode(), hashlib.sha256).hexdigest()\n\nPROJECT_UUID    = \"YOUR_PROJECT_UUID\"\nPAYOUT_API_KEY  = \"YOUR_PAYOUT_API_KEY\"\n\ndata = {\n    \"currency\":     \"TRX\",\n    \"network\":      \"TRX-TRC20\",\n    \"amount\":       \"1.00\",\n    \"to_address\":   \"TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t\",\n    \"order_id\":     \"9ed25264-8be4-439f-acf5-2a8732538d27\",\n    \"description\":  \"#client1\",\n    \"url_callback\": \"https://your-site.com/webhook/payout\",\n    \"memo\":         None,\n    \"fee_option\":   \"deduct\",\n}\n\nbody = json.dumps(data, separators=(\",\", \":\"), ensure_ascii=False)\nsign = api_sign(body, PAYOUT_API_KEY)\n\nr = httpx.post(\n    \"https://api.2328.io/api/v1/payout\",\n    headers={\n        \"Content-Type\": \"application/json\",\n        \"User-Agent\":   \"MyShop/1.0 (+https://myshop.example)\",\n        \"project\":      PROJECT_UUID,\n        \"sign\":         sign,\n    },\n    content=body.encode(\"utf-8\"),\n)\nresponse = r.json()\n```\n\n```go\npackage main\n\nimport (\n    \"bytes\"\n    \"crypto/hmac\"\n    \"crypto/sha256\"\n    \"encoding/base64\"\n    \"encoding/hex\"\n    \"encoding/json\"\n    \"net/http\"\n)\n\nfunc apiSign(body []byte, apiKey string) string {\n    b64 := base64.StdEncoding.EncodeToString(body)\n    h := hmac.New(sha256.New, []byte(apiKey))\n    h.Write([]byte(b64))\n    return hex.EncodeToString(h.Sum(nil))\n}\n\nfunc marshalCanonical(v any) ([]byte, error) {\n    var buf bytes.Buffer\n    enc := json.NewEncoder(&buf)\n    enc.SetEscapeHTML(false)\n    if err := enc.Encode(v); err != nil {\n        return nil, err\n    }\n    return bytes.TrimRight(buf.Bytes(), \"\\n\"), nil\n}\n\ntype CreatePayout struct {\n    Currency    string  `json:\"currency\"`\n    Network     string  `json:\"network\"`\n    Amount      string  `json:\"amount\"`\n    ToAddress   string  `json:\"to_address\"`\n    OrderID     string  `json:\"order_id\"`\n    Description string  `json:\"description\"`\n    URLCallback string  `json:\"url_callback\"`\n    Memo        *string `json:\"memo\"`\n    FeeOption   string  `json:\"fee_option\"`\n}\n\nfunc main() {\n    const projectUUID   = \"YOUR_PROJECT_UUID\"\n    const payoutAPIKey  = \"YOUR_PAYOUT_API_KEY\"\n\n    data := CreatePayout{\n        Currency:    \"TRX\",\n        Network:     \"TRX-TRC20\",\n        Amount:      \"1.00\",\n        ToAddress:   \"TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t\",\n        OrderID:     \"9ed25264-8be4-439f-acf5-2a8732538d27\",\n        Description: \"#client1\",\n        URLCallback: \"https://your-site.com/webhook/payout\",\n        Memo:        nil,\n        FeeOption:   \"deduct\",\n    }\n\n    body, err := marshalCanonical(data)\n    if err != nil {\n        panic(err)\n    }\n    sign := apiSign(body, payoutAPIKey)\n\n    req, _ := http.NewRequest(\"POST\",\n        \"https://api.2328.io/api/v1/payout\",\n        bytes.NewReader(body))\n    req.Header.Set(\"Content-Type\", \"application/json\")\n    req.Header.Set(\"User-Agent\", \"MyShop/1.0 (+https://myshop.example)\")\n    req.Header.Set(\"project\", projectUUID)\n    req.Header.Set(\"sign\", sign)\n\n    resp, err := http.DefaultClient.Do(req)\n    if err != nil {\n        panic(err)\n    }\n    defer resp.Body.Close()\n}\n```\n\n### Ví dụ phản hồi\n\n```json\n{\n  \"state\": 0,\n  \"result\": {\n    \"uuid\": \"019dea62-1727-72aa-ac2c-eaf2ade193ef\",\n    \"order_id\": \"9ed25264-8be4-439f-acf5-2a8732538d27\",\n    \"description\": \"#client1\",\n    \"status\": \"pending\",\n    \"currency\": \"TRX\",\n    \"network\": \"TRX-TRC20\",\n    \"amount\": \"1.00\",\n    \"merchant_amount\": \"1\",\n    \"network_amount\": \"0.89\",\n    \"amount_usd\": \"0.33\",\n    \"to_address\": \"TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t\",\n    \"memo\": null,\n    \"txid\": null,\n    \"tx_explorer_url\": null,\n    \"block_number\": null,\n    \"error_type\": null,\n    \"created_at\": \"2026-05-02T23:29:50+03:00\",\n    \"updated_at\": \"2026-05-02T23:29:50+03:00\"\n  }\n}\n```\n\n> **INFO:** `description` — Mô tả đã lưu hoặc `null`, được trả về bởi các endpoint đã xác thực dưới đây. [Mô tả giao dịch](/api/general#transaction-description).\n> \n> `POST /v1/payout`; `POST /v1/payout/info`; `GET /v1/payout/status/{uuid}`.\n\n> **INFO:** **Phí.** Mặc định `fee_option: deduct` — phí mạng + phí nền tảng được trừ vào `amount` (người nhận nhận `amount - fees`). Truyền `fee_option: add` để cộng phí lên trên — người nhận nhận đúng `amount` và merchant bị trừ `amount + fees`.\n\n## Tính toán rút tiền\n\nƯớc tính số tiền và phí rút **mà không tạo rút tiền** và không trừ số dư của bạn. Dùng để hiển thị cho người dùng số tiền chính xác họ sẽ nhận (hoặc trả) trước khi xác nhận.\n\n`POST /v1/payout/calc`\n\n### Tham số yêu cầu\n\nGiống hệt với [Tạo rút tiền](#create-payout) — cùng các trường, cùng chữ ký. `description`, `order_id`, `url_callback`, `to_address` và `memo` được chấp nhận nhưng bị bỏ qua: không có rút tiền nào được lưu và không có callback nào được gửi.\n\n`/v1/payout/calc` bỏ qua `description`: trường này không ảnh hưởng đến phí, không được lưu hay trả về.\n\n### Ví dụ yêu cầu\n\n```bash\ncurl -X POST https://api.2328.io/api/v1/payout/calc \\\n  -H \"Content-Type: application/json\" \\\n  -H \"User-Agent: MyShop/1.0 (+https://myshop.example)\" \\\n  -H \"project: YOUR_PROJECT_UUID\" \\\n  -H \"sign: YOUR_HMAC_SIGNATURE\" \\\n  -d '{\"currency\":\"USDT\",\"network\":\"TRX-TRC20\",\"amount\":\"100\",\"fee_option\":\"add\"}'\n```\n\n### Ví dụ phản hồi\n\n```json\n{\n  \"state\": 0,\n  \"result\": {\n    \"currency\": \"USDT\",\n    \"network\": \"TRX-TRC20\",\n    \"amount\": \"100\",\n    \"fee_option\": \"add\",\n    \"merchant_amount\": \"103.00000000\",\n    \"network_amount\": \"100\",\n    \"total_fee\": \"3.00000000\",\n    \"total_fee_usd\": \"3.00000000\"\n  }\n}\n```\n\n> **INFO:** **Chỉ xem trước.** Endpoint này chỉ đọc — không có số dư nào bị trừ và không có bản ghi rút tiền nào được tạo. Hãy gọi tuỳ ý để hiển thị chi tiết phí trong UI của bạn.\n\n## Thông tin rút tiền\n\nLấy thông tin rút tiền hiện tại bằng `uuid` của hệ thống hoặc `order_id` của bạn.\n\n`POST /v1/payout/info`\n\n- `uuid` — UUID rút tiền được trả về trong `result.uuid` khi tạo.\n- `order_id` — mã định danh rút tiền của bạn được gửi khi tạo.\n\nCần cung cấp ít nhất một trong hai trường `uuid` hoặc `order_id`. Nếu cung cấp cả hai, chúng phải xác định cùng một khoản rút tiền trong dự án đã xác thực.\n\n```bash\ncurl -X POST https://api.2328.io/api/v1/payout/info \\\n  -H \"Content-Type: application/json\" \\\n  -H \"User-Agent: MyShop/1.0 (+https://myshop.example)\" \\\n  -H \"project: YOUR_PROJECT_UUID\" \\\n  -H \"sign: YOUR_HMAC_SIGNATURE\" \\\n  -d '{\"order_id\":\"4dfdcc84402b1185b71cbe399321533e\"}'\n```\n\nTính `sign` từ chính xác JSON body bằng Payout API key. Phản hồi sử dụng cùng schema `result` với endpoint trạng thái bên dưới.\n\n## Trạng thái rút tiền\n\nLấy trạng thái của một yêu cầu rút tiền.\n\n`GET /v1/payout/status/{uuid}`\n\n### Tham số đường dẫn\n\n| Field | Type | Required | Description |\n|-------|------|----------|-------------|\n| `uuid` | string | yes | UUID rút tiền (lấy từ `result.uuid` khi tạo) |\n\n### Ví dụ phản hồi\n\n```json\n{\n  \"state\": 0,\n  \"result\": {\n    \"uuid\": \"019dff1f-0dbd-7277-8d45-271e7775388f\",\n    \"order_id\": \"4dfdcc84402b1185b71cbe399321533e\",\n    \"description\": \"#client1\",\n    \"status\": \"completed\",\n    \"currency\": \"TRX\",\n    \"network\": \"TRX-TRC20\",\n    \"amount\": \"3.00\",\n    \"merchant_amount\": \"3.00\",\n    \"network_amount\": \"3.00\",\n    \"amount_usd\": \"1.04\",\n    \"to_address\": \"THauRv5tcucQRohXg8NiyGTk16DX1XQG5x\",\n    \"memo\": null,\n    \"txid\": \"9242e533703704ef3eaba840f70b4a26333e72c943377ee375fea17badb53def\",\n    \"tx_explorer_url\": \"https://tronscan.org/#/transaction/9242e533703704ef3eaba840f70b4a26333e72c943377ee375fea17badb53def\",\n    \"block_number\": null,\n    \"error_type\": null,\n    \"created_at\": \"2026-05-07T00:08:38+03:00\",\n    \"updated_at\": \"2026-05-07T00:08:54+03:00\",\n    \"confirmations\": {\n      \"current\": 20,\n      \"required\": 20\n    },\n    \"from_currency\": \"USDT\",\n    \"debited_amount\": \"1.050735\",\n    \"debited_currency\": \"USDT\"\n  }\n}\n```\n\n> **INFO:** Đối với yêu cầu GET này, chữ ký được tính từ thân rỗng:\n> `hash_hmac('sha256', base64_encode(''), $apiKey)`\n\n## Trường phản hồi\n\nCác trường được trả về trong `result` từ `POST /v1/payout`, `POST /v1/payout/info` và `GET /v1/payout/status/{uuid}`:\n\n| Field | Type | Description |\n|-------|------|-------------|\n| `uuid` | string | UUID rút tiền do hệ thống cấp |\n| `order_id` | string | Mã định danh rút tiền nội bộ của bạn (duy nhất trong project) |\n| `description` | string \\| null | Mô tả không bắt buộc, tối đa 500 ký tự; ví dụ `#client1`. [Mô tả giao dịch](/api/general#transaction-description). |\n| `status` | string | Trạng thái rút tiền hiện tại (xem bên dưới) |\n| `currency` | string | Đồng tiền rút |\n| `network` | string | Mã mạng |\n| `amount` | string | Số tiền rút theo yêu cầu |\n| `merchant_amount` | string | Số tiền bị trừ từ số dư merchant |\n| `confirmations` | object (optional) | Tiến trình xác nhận: `current` là số đã ghi nhận và `required` là số cần thiết. Bị lược bỏ khi không có dữ liệu. |\n| `network_amount` | string | Số tiền thực sự được gửi trên chuỗi (sau phí mạng + phí nền tảng) |\n| `amount_usd` | string | Giá trị quy đổi USD của số tiền rút |\n| `to_address` | string | Địa chỉ blockchain nhận tiền |\n| `memo` | string \\| null | Destination tag / memo (TON, SOL). Ngược lại là `null` |\n| `txid` | string \\| null | Hash giao dịch blockchain. `null` cho đến khi giao dịch được gửi |\n| `tx_explorer_url` | string \\| null | URL giao dịch trên trình khám phá blockchain. Là `null` khi không có `txid` hoặc giao dịch là chuyển P2P nội bộ. |\n| `block_number` | int \\| null | Số block chứa giao dịch. `null` cho đến khi được đưa vào |\n| `error_type` | string \\| null | Lý do thất bại khi `status = failed` (xem Error types bên dưới). Ngược lại là `null` |\n| `created_at` | string (ISO 8601) | Thời điểm tạo rút tiền |\n| `updated_at` | string (ISO 8601) | Thời điểm trạng thái thay đổi gần nhất |\n| `confirmations` | object | Tiến trình xác nhận trên mạng, `current` / `required`. Có mặt sau khi giao dịch được phát lên mạng (xem [References](/api/references#confirmation-progress)) |\n| `from_currency` | string \\| null | Số dư nguồn mà khoản rút tiền đã bị trừ khi sử dụng quy đổi tự động (ví dụ `USDT` cho khoản rút `BTC`). `null` nếu không có quy đổi nào xảy ra |\n| `debited_amount` | string \\| null | Số tiền thực sự bị trừ từ số dư nguồn sau quy đổi. Chỉ có khi sử dụng tự quy đổi |\n| `debited_currency` | string \\| null | Đồng tiền của `debited_amount` — số dư từ đó tiền bị trừ |\n\n## Trạng thái rút tiền\n\nTrường `status` có thể nhận các giá trị sau:\n\n| Status | Description |\n|--------|-------------|\n| `pending` | Đã tạo, chờ xử lý |\n| `awaiting_confirmation` | Đã phát lên mạng, đang chờ xác nhận — `txid` đã có |\n| `completed` | Hoàn tất thành công — `txid` đã được đặt |\n| `failed` | Lỗi gửi — xem `error_type` |\n| `cancelled` | Đã hủy |\n\n## Loại lỗi\n\nKhi `status = failed`, trường `error_type` mô tả lý do:\n\n| Code | Description |\n|------|-------------|\n| `aml_risk` | Rút tiền bị chặn bởi kiểm tra rủi ro AML (địa chỉ người nhận bị đánh dấu rủi ro cao) |\n\n## Thông báo webhook\n\nKhi trạng thái của một rút tiền thay đổi, hệ thống sẽ gửi webhook `POST` đến URL `url_callback` được truyền khi tạo rút tiền. Nếu không cung cấp `url_callback`, sẽ không có webhook nào được gửi cho rút tiền đó.\n\n- **Method:** `POST`\n- **Content-Type:** `application/json`\n- **Chữ ký:** trường `sign` trong thân yêu cầu, được tính bằng **Payout API key** (cùng key dùng để ký yêu cầu rút tiền).\n\nPayout gửi webhook khi giao dịch được phát lên mạng (`status: awaiting_confirmation`, đã có `txid`) và gửi lại khi chuyển sang `completed` hoặc `failed`.\n\nPayload theo đối tượng `result` của `GET /v1/payout/status/{uuid}` nhưng bỏ `description`, và thêm `sign` để xác minh.\n\n### Payload\n\n```json\n{\n  \"uuid\": \"019dff1f-0dbd-7277-8d45-271e7775388f\",\n  \"order_id\": \"4dfdcc84402b1185b71cbe399321533e\",\n  \"status\": \"completed\",\n  \"currency\": \"TRX\",\n  \"network\": \"TRX-TRC20\",\n  \"amount\": \"3.00\",\n  \"merchant_amount\": \"3.00\",\n  \"network_amount\": \"3.00\",\n  \"amount_usd\": \"1.04\",\n  \"to_address\": \"THauRv5tcucQRohXg8NiyGTk16DX1XQG5x\",\n  \"memo\": null,\n  \"txid\": \"9242e533703704ef3eaba840f70b4a26333e72c943377ee375fea17badb53def\",\n  \"tx_explorer_url\": \"https://tronscan.org/#/transaction/9242e533703704ef3eaba840f70b4a26333e72c943377ee375fea17badb53def\",\n  \"block_number\": null,\n  \"error_type\": null,\n  \"created_at\": \"2026-05-07T00:08:38+03:00\",\n  \"updated_at\": \"2026-05-07T00:08:54+03:00\",\n  \"confirmations\": {\n    \"current\": 20,\n    \"required\": 20\n  },\n  \"from_currency\": \"USDT\",\n  \"debited_amount\": \"1.050735\",\n  \"debited_currency\": \"USDT\",\n  \"sign\": \"925ad7bf3d6841864101f7cc2c7e30652e70a06cdb04dbe07a0129480000ce4a\"\n}\n```\n\n> **WARNING:** **Xác minh chữ ký.** Sử dụng cùng thuật toán như với [webhook thanh toán](/api/webhooks), nhưng ký bằng **Payout API key** thay vì API key thông thường. Loại bỏ trường `sign`, mã hóa JSON phần payload còn lại, mã hóa Base64, sau đó tính `hash_hmac('sha256', $base64, $payoutApiKey)` và so sánh với `sign` nhận được."
+  },
+  {
+    "slug": "static-wallets",
+    "locale": "vi",
+    "title": "Ví tĩnh",
+    "description": "Các địa chỉ nạp tiền vĩnh viễn gắn với một đơn hàng hoặc người dùng cụ thể, hoàn hảo cho các thanh toán định kỳ và dài hạn.",
+    "headings": [
+      {
+        "level": 2,
+        "text": "Tạo ví tĩnh",
+        "slug": "create-static-wallet"
+      },
+      {
+        "level": 3,
+        "text": "Tham số yêu cầu",
+        "slug": "request-parameters"
+      },
+      {
+        "level": 3,
+        "text": "Ví dụ yêu cầu",
+        "slug": "request-example"
+      },
+      {
+        "level": 3,
+        "text": "Ví dụ phản hồi",
+        "slug": "response-example"
+      },
+      {
+        "level": 2,
+        "text": "Thông tin ví",
+        "slug": "wallet-info"
+      },
+      {
+        "level": 3,
+        "text": "Tham số yêu cầu",
+        "slug": "request-parameters-info"
+      },
+      {
+        "level": 3,
+        "text": "Ví dụ phản hồi",
+        "slug": "response-example-info"
+      },
+      {
+        "level": 2,
+        "text": "Danh sách ví",
+        "slug": "wallet-list"
+      },
+      {
+        "level": 3,
+        "text": "Tham số yêu cầu",
+        "slug": "request-parameters-list"
+      },
+      {
+        "level": 3,
+        "text": "Ví dụ phản hồi",
+        "slug": "response-example-list"
+      },
+      {
+        "level": 2,
+        "text": "Bật / tắt ví",
+        "slug": "enable-disable-wallet"
+      },
+      {
+        "level": 3,
+        "text": "Yêu cầu",
+        "slug": "request"
+      },
+      {
+        "level": 3,
+        "text": "Ví dụ phản hồi",
+        "slug": "response-example-toggle"
+      },
+      {
+        "level": 2,
+        "text": "Giao dịch của ví",
+        "slug": "wallet-transactions"
+      },
+      {
+        "level": 3,
+        "text": "Tham số yêu cầu",
+        "slug": "request-parameters-transactions"
+      },
+      {
+        "level": 3,
+        "text": "Ví dụ phản hồi",
+        "slug": "response-example-transactions"
+      },
+      {
+        "level": 2,
+        "text": "Webhook ví tĩnh",
+        "slug": "static-wallet-webhooks"
+      },
+      {
+        "level": 3,
+        "text": "Payload webhook",
+        "slug": "webhook-payload"
+      },
+      {
+        "level": 3,
+        "text": "Tham chiếu trường",
+        "slug": "field-reference"
+      },
+      {
+        "level": 2,
+        "text": "Best practices",
+        "slug": "best-practices"
+      },
+      {
+        "level": 2,
+        "text": "Vòng đời và tính không thay đổi",
+        "slug": "lifecycle-and-idempotency"
+      },
+      {
+        "level": 2,
+        "text": "Kích hoạt và vô hiệu hóa ngữ nghĩa",
+        "slug": "enable-and-disable-semantics"
+      },
+      {
+        "level": 2,
+        "text": "Các trường hợp đặc biệt của ví tĩnh",
+        "slug": "static-wallet-edge-cases"
+      },
+      {
+        "level": 2,
+        "text": "Mô hình đối chiếu",
+        "slug": "reconciliation-model"
+      }
+    ],
+    "markdown": "Ví tĩnh là các địa chỉ vĩnh viễn để nhận thanh toán tiền điện tử. Chúng được liên kết với một `order_id` cụ thể và là duy nhất theo tổ hợp `project_id + order_id + currency + network`.\n\nSử dụng ví tĩnh cho:\n\n- Các khoản nạp định kỳ từ cùng một người dùng\n- Địa chỉ thanh toán dài hạn hiển thị trên hồ sơ người dùng\n- Các luồng nạp tiền có khối lượng lớn khi bạn muốn có địa chỉ ổn định cho mỗi người dùng\n\n## Tạo ví tĩnh\n\n`POST /v1/static-wallet`\n\n### Tham số yêu cầu\n\n| Field | Type | Required | Description |\n|-------|------|----------|-------------|\n| `currency` | string | yes | Tiền điện tử (USDT, BTC, ETH, v.v.) |\n| `network` | string | yes | Mã mạng |\n| `order_id` | string | yes | ID đơn hàng / người dùng của bạn (tối đa 255 ký tự) |\n| `description` | string \\| null | no | Mô tả không bắt buộc, tối đa 500 ký tự; ví dụ `#client1`. [Mô tả giao dịch](/api/general#transaction-description). |\n| `label` | string | no | Nhãn ví (tối đa 255 ký tự) |\n| `url_callback` | string | yes | URL nhận thông báo webhook |\n| `invite_code` | string | no | Mã người giới thiệu |\n\n### Ví dụ yêu cầu\n\n```json\n{\n  \"currency\": \"USDT\",\n  \"network\": \"TRX-TRC20\",\n  \"order_id\": \"USER-123\",\n  \"description\": \"#client1\",\n  \"label\": \"User deposit #123\",\n  \"url_callback\": \"https://your-site.com/webhook/static\"\n}\n```\n\n### Ví dụ phản hồi\n\n```json\n{\n  \"state\": 0,\n  \"result\": {\n    \"uuid\": \"019b2265-34d8-7001-a230-8f97de90d481\",\n    \"address\": \"TXYZabc123...\",\n    \"currency\": \"USDT\",\n    \"network\": \"TRX-TRC20\",\n    \"label\": \"User deposit #123\",\n    \"order_id\": \"USER-123\",\n    \"description\": \"#client1\",\n    \"status\": \"active\",\n    \"url\": \"https://go.2328.io/static/019b2265-34d8-7001-a230-8f97de90d481\",\n    \"created_at\": \"2026-01-20T12:00:00Z\",\n    \"qr\": \"data:image/png;base64,iVBORw0...\"\n  }\n}\n```\n\n> **INFO:** `description` — Mô tả đã lưu hoặc `null`, được trả về bởi các endpoint đã xác thực dưới đây. [Mô tả giao dịch](/api/general#transaction-description).\n> \n> `POST /v1/static-wallet`; `POST /v1/static-wallet/info`; `POST /v1/static-wallet/list`; `POST /v1/static-wallet/transactions`.\n\n## Thông tin ví\n\nLấy thông tin ví tĩnh theo `uuid` hoặc `address`.\n\n`POST /v1/static-wallet/info`\n\n### Tham số yêu cầu\n\n| Field | Type | Required | Description |\n|-------|------|----------|-------------|\n| `uuid` | string | yes* | UUID ví tĩnh |\n| `address` | string | yes* | Địa chỉ ví blockchain |\n\n> **INFO:** Phải cung cấp ít nhất một trong `uuid` hoặc `address`.\n\n### Ví dụ phản hồi\n\n```json\n{\n  \"state\": 0,\n  \"result\": {\n    \"uuid\": \"019b2265-34d8-7001-a230-8f97de90d481\",\n    \"description\": \"#client1\",\n    \"address\": \"TXYZabc123...\",\n    \"currency\": \"USDT\",\n    \"network\": \"TRX-TRC20\",\n    \"status\": \"active\",\n    \"total_received\": \"1250.50\",\n    \"transactions_count\": 3,\n    \"created_at\": \"2026-01-20T12:00:00Z\",\n    \"qr\": \"data:image/png;base64,iVBORw0...\"\n  }\n}\n```\n\n- `total_received` — tổng tất cả các khoản nạp ví này đã nhận, theo `currency`.\n- `transactions_count` — số lần nạp đã nhận tới thời điểm hiện tại.\n- `qr` — data URI QR mã hóa Base64 của địa chỉ nạp tiền (luôn có sẵn cho ví tĩnh, vì địa chỉ được gán ngay khi tạo).\n\n## Danh sách ví\n\n`POST /v1/static-wallet/list`\n\n### Tham số yêu cầu\n\n| Field | Type | Required | Description |\n|-------|------|----------|-------------|\n| `status` | string | no | Lọc theo trạng thái (`active`, `inactive`) |\n| `currency` | string | no | Lọc theo đồng tiền |\n| `network` | string | no | Lọc theo mạng |\n| `order_id` | string | no | Lọc theo order_id |\n| `page` | int | no | Số trang (mặc định: 1) |\n| `per_page` | int | no | Số mục mỗi trang (mặc định: 20, tối đa: 100) |\n\n### Ví dụ phản hồi\n\n```json\n{\n  \"state\": 0,\n  \"result\": {\n    \"items\": [\n      {\n        \"uuid\": \"019b2265-...\",\n        \"description\": \"#client1\",\n        \"address\": \"TXYZabc123...\",\n        \"currency\": \"USDT\",\n        \"network\": \"TRX-TRC20\",\n        \"status\": \"active\",\n        \"total_received\": \"1250.50\",\n        \"transactions_count\": 3\n      }\n    ],\n    \"paginate\": {\n      \"count\": 1,\n      \"current_page\": 1,\n      \"per_page\": 20,\n      \"total\": 1,\n      \"total_pages\": 1,\n      \"has_more\": false\n    }\n  }\n}\n```\n\n## Bật / tắt ví\n\nBật/tắt việc một ví tĩnh có chấp nhận thanh toán mới hay không.\n\n`POST /v1/static-wallet/disable`\n\n`POST /v1/static-wallet/enable`\n\n### Yêu cầu\n\nCả hai endpoint đều nhận một tham số duy nhất:\n\n```json\n{\n  \"uuid\": \"019b2265-34d8-7001-a230-8f97de90d481\"\n}\n```\n\n### Ví dụ phản hồi\n\n```json\n{\n  \"state\": 0,\n  \"result\": {\n    \"uuid\": \"019b2265-34d8-7001-a230-8f97de90d481\",\n    \"status\": \"inactive\",\n    \"message\": \"Static wallet disabled successfully\"\n  }\n}\n```\n\nĐối với `enable`, `status` là `\"active\"` và `message` là `\"Static wallet enabled successfully\"`.\n\n## Giao dịch của ví\n\nLấy danh sách tất cả các khoản nạp đã nhận của một ví tĩnh.\n\n`POST /v1/static-wallet/transactions`\n\n### Tham số yêu cầu\n\n| Field | Type | Required | Description |\n|-------|------|----------|-------------|\n| `uuid` | string | yes | UUID ví tĩnh |\n| `date_from` | date | no | Ngày bắt đầu (YYYY-MM-DD) |\n| `date_to` | date | no | Ngày kết thúc (YYYY-MM-DD) |\n| `page` | int | no | Số trang (mặc định: 1) |\n| `per_page` | int | no | Số mục mỗi trang (mặc định: 15, tối đa: 5000) |\n\n### Ví dụ phản hồi\n\n```json\n{\n  \"state\": 0,\n  \"result\": {\n    \"items\": [\n      {\n        \"uuid\": \"abc123-def456-...\",\n        \"order_id\": \"USER-123\",\n        \"description\": \"#client1\",\n        \"amount\": \"100.00\",\n        \"currency\": \"USDT\",\n        \"payment_status\": \"paid\",\n        \"txid\": \"0xabc123def456...\",\n        \"fee_amount\": \"3.00\",\n        \"net_amount\": \"97.00\",\n        \"created_at\": \"2026-01-20T15:30:00Z\"\n      }\n    ],\n    \"paginate\": {\n      \"count\": 1,\n      \"hasPages\": true,\n      \"perPage\": 15,\n      \"page\": 1\n    }\n  }\n}\n```\n\n- `fee_amount` — phí nền tảng được trừ từ khoản nạp này, theo `currency`.\n- `net_amount` — số tiền được ghi có vào số dư merchant sau khi trừ phí.\n\n## Webhook ví tĩnh\n\nKhi một thanh toán được nhận trên ví tĩnh, hệ thống sẽ gửi webhook đến `url_callback`.\n\n> **WARNING:** Định dạng webhook cho ví tĩnh khác với webhook thanh toán thông thường. Đáng chú ý, webhook ví tĩnh có trường `merchant_amount` mà bạn nên dùng để ghi có.\n\n### Payload webhook\n\n```json\n{\n  \"uuid\": \"a28b293f-5c76-4053-8062-ae9ca4ab784b\",\n  \"order_id\": \"USER-7666308594\",\n  \"amount\": \"10.00000000\",\n  \"currency\": \"USDT\",\n  \"amount_usd\": \"10.00000000\",\n  \"exchange_rate\": \"1.00000000\",\n  \"payer_currency\": \"USDT\",\n  \"payer_amount\": \"10.00000000\",\n  \"network\": \"TRX-TRC20\",\n  \"address\": \"TMU9Tgpchvgbywkbj5SdC8KJS73t5m3M7G\",\n  \"payment_status\": \"paid\",\n  \"txid\": \"8369ede26a0da05b1bae154b4bb4072eb2453db30ba86b21831902670929454f\",\n  \"tx_explorer_url\": \"https://tronscan.org/#/transaction/8369ede26a0da05b1bae154b4bb4072eb2453db30ba86b21831902670929454f\",\n  \"payment_amount\": \"10.00000000\",\n  \"merchant_amount\": \"9.920000000000000000\",\n  \"created_at\": \"2026-05-09T16:13:04+03:00\",\n  \"confirmations\": {\n    \"current\": 20,\n    \"required\": 20\n  },\n  \"sign\": \"dd958d1405febce670a9a196e9141784b9f2a5f39cd6d1832d6f3f68d0de1e10\"\n}\n```\n\n> **INFO:** Webhook ví tĩnh **không** bao gồm `url` hoặc `expires_at` (vì địa chỉ là vĩnh viễn, không phải phiên). Chúng **có** bao gồm `exchange_rate` và `created_at`.\n> \n> Webhook không chứa `description`.\n\n### Tham chiếu trường\n\n| Field | Type | Description |\n|-------|------|-------------|\n| `uuid` | string | UUID giao dịch (hóa đơn) cho khoản nạp này |\n| `order_id` | string | `order_id` của ví tĩnh của bạn |\n| `amount` | decimal (8 dp) | Số crypto đã nhận |\n| `currency` | string | Crypto đã nhận (khớp với `currency` của ví) |\n| `amount_usd` | decimal (8 dp) | Giá trị USD tại thời điểm nhận |\n| `exchange_rate` | decimal | Tỷ giá Crypto / USD đã sử dụng |\n| `payer_currency` | string | Giống `currency` đối với ví tĩnh |\n| `payer_amount` | decimal (8 dp) | Giống `amount` đối với ví tĩnh |\n| `network` | string | Mạng blockchain |\n| `address` | string | Địa chỉ ví tĩnh |\n| `payment_status` | string | Tr?ng th?i deposit hi?n t?i; th??ng l? `paid`, nh?ng AML c? th? t?o `aml_lock` v? kh?ng ???c t? ??ng ghi c? |\n| `txid` | string | Hash giao dịch blockchain |\n| `tx_explorer_url` | string \\| null | URL giao dịch trên trình khám phá blockchain. Là `null` khi không có `txid` hoặc giao dịch là chuyển P2P nội bộ. |\n| `payment_amount` | decimal (8 dp) | Giống `amount` |\n| `merchant_amount` | decimal (18 dp) | **Số tiền sau khi trừ phí** — dùng giá trị này để ghi có |\n| `confirmations` | object (optional) | Tiến trình xác nhận: `current` là số đã ghi nhận và `required` là số cần thiết. Bị lược bỏ khi không có dữ liệu. |\n| `created_at` | string (ISO 8601) | Thời điểm khoản nạp được nhận |\n| `sign` | string (hex) | Chữ ký HMAC-SHA256 của payload |\n\n## Best practices\n\n- **`order_id` duy nhất** — Sử dụng `order_id` duy nhất cho mỗi người dùng hoặc đơn hàng\n- **Idempotency** — Kiểm tra `txid` trước khi xử lý để tránh ghi có trùng lặp\n- **Xác minh chữ ký** — LUÔN xác minh chữ ký `sign` trước khi ghi có tiền\n- **Sử dụng `merchant_amount`** — Ghi có cho người dùng dựa trên `merchant_amount`, không phải `payment_amount`\n\n## Vòng đời và tính không thay đổi\n\nVí tĩnh là một định danh gửi tiền có thể tái sử dụng, không phải là hóa đơn. Nó không có số tiền dự kiến và không có hạn sử dụng. Một địa chỉ có thể tạo ra bất kỳ số lượng giao dịch gửi tiền nào trong suốt vòng đời của nó.\n\nViệc tạo lập là không thay đổi đối với cùng một dự án thương nhân, `order_id`, `currency`, và `network`: ví hiện có sẽ được trả về. Giữ bộ ba đó ổn định và lưu giữ ví được trả về `uuid`; không sử dụng một `order_id` mới mỗi lần cùng một khách hàng mở màn hình gửi tiền.\n\nTính không thay đổi của giao dịch gửi tiền khác với tính không thay đổi của ví:\n\n- `order_id` xác định ánh xạ ví/khách hàng có thể tái sử dụng;\n- ví `uuid` xác định bản ghi ví vĩnh viễn;\n- webhook `uuid` xác định một giao dịch nạp tiền được phát hiện;\n- `txid` xác định chuyển khoản trên chuỗi và là khóa loại trùng chính để ghi có.\n\nSử dụng ràng buộc duy nhất trong cơ sở dữ liệu cho nhận dạng chuỗi/mạng/txid đã xử lý và xác nhận nó trong cùng giao dịch ghi có vào số dư nội bộ của khách hàng.\n\n## Kích hoạt và vô hiệu hóa ngữ nghĩa\n\nVô hiệu hóa ví ngăn ứng dụng xử lý nó như một mục tiêu nạp tiền đang hoạt động; điều này không xóa địa chỉ hoặc lịch sử của nó và không thể ngăn chặn chuyển khoản trên blockchain đã được người dùng gửi.\n\n> **DANGER:** Không bao giờ nói với người dùng rằng các quỹ gửi đến một địa chỉ không hoạt động sẽ tự động được hoàn trả. Các giao dịch blockchain là không thể đảo ngược. Chỉ vô hiệu hóa sau khi đã xóa địa chỉ khỏi giao diện người dùng của bạn, và giữ một quy trình phục hồi hoạt động cho các khoản gửi muộn.\n\nViệc bật lại giữ nguyên danh tính ví và địa chỉ. Không tạo ví thay thế chỉ để thay đổi nhãn; nhãn không phải là định danh thanh toán.\n\n## Các trường hợp đặc biệt của ví tĩnh\n\n| Tình huống | Xử lý đúng |\n|-----------|------------------|\n| Yêu cầu tạo trùng lặp | Chấp nhận ví hiện có được trả về và xác minh bộ dữ liệu đã lưu của nó thay vì mong đợi một địa chỉ mới. |\n| Nhiều khoản gửi đến một địa chỉ | Tạo một hàng tiền gửi địa phương riêng cho mỗi giao dịch `uuid`/`txid`; không bao giờ đánh dấu ví là “đã thanh toán.” |\n| Webhook trùng lặp | Trả về HTTP 200 sau khi tìm thấy txid đã được cam kết; không bao giờ ghi có lại. |\n| Trễ xác nhận hoặc quan sát lại chuỗi | Giữ cho việc xử lý không thay đổi trạng thái và đối chiếu từ `/v1/static-wallet/transactions`. |\n| Tiền gửi dưới mức tự động chuyển đổi tối thiểu | Đợi ghi có tiền tệ nguồn mà không có khối `convert` hoàn tất. |\n| Tự động chuyển đổi thành công | Lưu trữ giá trị thanh toán nguồn và kết quả `convert` đích riêng biệt. |\n| Token sai hoặc mạng sai | Không tạo tín dụng giả. Ghi lại bằng chứng và chuyển lên bộ phận hỗ trợ/khôi phục vì khả năng khôi phục phụ thuộc vào từng chuỗi. |\n| Chuỗi dựa trên memo/nhãn | Hiển thị và xác minh mọi trường đích được nền tảng trả về; chỉ một địa chỉ có thể là không đủ khi cần memo. |\n| Khóa AML | Không ghi có cho người dùng cuối cho đến khi trạng thái chính thức được phát hành thông qua quy trình tuân thủ. |\n| Ví bị vô hiệu hóa sau khi hiển thị địa chỉ | Xóa nó khỏi giao diện người dùng ngay lập tức, nhưng tiếp tục theo dõi cảnh báo vận hành đối với các chuyển khoản bị trễ. |\n\n## Mô hình đối chiếu\n\nChạy một công việc định kỳ mà duyệt qua `/v1/static-wallet/transactions`, cập nhật hoặc chèn các khoản tiền gửi theo txid, và so sánh `merchant_amount`, trạng thái, và kết quả chuyển đổi tùy chọn của chúng với sổ cái nội bộ của bạn. Việc gửi webhook nên làm cho việc đối chiếu nhanh chóng, nhưng đối chiếu phải đảm bảo đầy đủ."
+  },
+  {
+    "slug": "converts",
+    "locale": "vi",
+    "title": "Convert API",
+    "description": "Chuyển đổi giữa các loại tiền mã hóa trực tiếp từ số dư cửa hàng của bạn — nhận báo giá trực tiếp và thực hiện theo giá thị trường.",
+    "headings": [
+      {
+        "level": 2,
+        "text": "Lấy báo giá chuyển đổi",
+        "slug": "get-conversion-price"
+      },
+      {
+        "level": 3,
+        "text": "Tham số yêu cầu",
+        "slug": "request-parameters"
+      },
+      {
+        "level": 4,
+        "text": "Trường phản hồi",
+        "slug": "response-fields"
+      },
+      {
+        "level": 2,
+        "text": "Thực hiện chuyển đổi",
+        "slug": "execute-convert"
+      },
+      {
+        "level": 3,
+        "text": "Tham số yêu cầu",
+        "slug": "request-parameters-1"
+      },
+      {
+        "level": 4,
+        "text": "Trường phản hồi",
+        "slug": "response-fields-1"
+      },
+      {
+        "level": 4,
+        "text": "Trạng thái chuyển đổi",
+        "slug": "convert-statuses"
+      },
+      {
+        "level": 2,
+        "text": "Lỗi",
+        "slug": "errors"
+      },
+      {
+        "level": 2,
+        "text": "Tự động chuyển đổi các khoản thanh toán đến",
+        "slug": "automatic-conversion-of-incoming-payments"
+      },
+      {
+        "level": 3,
+        "text": "Thất bại tự động chuyển đổi và quay về",
+        "slug": "auto-convert-failure-and-fallback"
+      },
+      {
+        "level": 3,
+        "text": "Kiểm tra chấp nhận tự động chuyển đổi",
+        "slug": "auto-convert-acceptance-tests"
+      },
+      {
+        "level": 2,
+        "text": "Các trường hợp biên của chuyển đổi thủ công",
+        "slug": "manual-conversion-edge-cases"
+      }
+    ],
+    "markdown": "Convert API cho phép bạn hoán đổi giữa các loại tiền tệ có trong số dư cửa hàng theo giá thị trường hiện tại — cùng một engine đang vận hành tab **Swap** trong bảng điều khiển cửa hàng, giờ đây có thể gọi trực tiếp từ backend của bạn.\n\n> **WARNING:** Các endpoint Convert được ký bằng **API key thông thường** của bạn — cùng key dùng cho các yêu cầu [Payment API](/api/payments), **không phải** Payout API key. Thực hiện một lệnh chuyển đổi sẽ ghi nợ và ghi có số dư cửa hàng của bạn ngay lập tức, vì vậy hãy đối xử với key này cẩn trọng như bất kỳ thông tin xác thực nào liên quan đến di chuyển tiền.\n\n## Lấy báo giá chuyển đổi\n\nTrả về báo giá tham khảo cho một lệnh chuyển đổi theo giá thị trường hiện tại — tỷ giá hiệu lực và số tiền kết quả. Không có khoản nào bị ghi nợ hay giữ chỗ; hãy gọi bao nhiêu lần tùy ý trước khi thực hiện.\n\n`POST /v1/convert/price`\n\n### Tham số yêu cầu\n\n| Trường | Kiểu | Bắt buộc | Mô tả | Giá trị |\n|--------|------|----------|-------|---------|\n| `from_currency` | string | có | Đồng tiền nguồn | `BTC`, `ETH`, `USDT`, `USDC`, `TRX`, `BNB`, `GRAM`, `SOL`, `POL`, `LTC`, `DASH`, `DOGE`, `ZEC`, `XRP`, `XMR` |\n| `to_currency` | string | có | Đồng tiền đích. Phải khác `from_currency` | `USDT`, `USDC`, `BTC`, `ETH`, `TRX`, `BNB`, `GRAM`, `SOL`, `POL`, `LTC`, `DASH`, `DOGE`, `ZEC`, `XRP`, `XMR` |\n| `amount` | decimal | có | Số tiền cần chuyển đổi, lớn hơn `0` |  |\n| `amount_type` | string | có | `amount` đề cập đến phía nào | `from`, `to` |\n\n> **INFO:** `amount_type=from` chi tiêu chính xác `amount` bằng `from_currency`. `amount_type=to` nhận chính xác `amount` bằng `to_currency`.\n\n**🟢 200 OK** · `application/json`\n\n```json\n{\n  \"state\": 0,\n  \"result\": {\n    \"success\": true,\n    \"from_currency\": \"BTC\",\n    \"to_currency\": \"USDT\",\n    \"amount_type\": \"from\",\n    \"from_amount\": \"0.01000000\",\n    \"to_amount\": \"947.86690000\",\n    \"effective_rate\": \"94786.69000000\",\n    \"from_amount_usd\": \"947.87\",\n    \"to_amount_usd\": \"947.87\"\n  }\n}\n```\n\n#### Trường phản hồi\n\n| Trường | Kiểu | Mô tả |\n|--------|------|-------|\n| `success` | boolean | Báo giá có được tính toán thành công hay không |\n| `from_currency` | string | Đồng tiền nguồn |\n| `to_currency` | string | Đồng tiền đích |\n| `amount_type` | string | Lặp lại `amount_type` của yêu cầu |\n| `from_amount` | string | Số tiền sẽ bị ghi nợ bằng `from_currency` |\n| `to_amount` | string | Số tiền sẽ được ghi có bằng `to_currency` |\n| `effective_rate` | string | Tỷ giá áp dụng cho báo giá này — 1 đơn vị `from_currency` bằng bao nhiêu `to_currency` (đã bao gồm mức giá của nền tảng) |\n| `from_amount_usd` | string \\| null | Giá trị quy đổi sang USD của `from_amount` |\n| `to_amount_usd` | string \\| null | Giá trị quy đổi sang USD của `to_amount` |\n\n- Báo giá này **chỉ mang tính tham khảo** — giá thị trường có thể thay đổi giữa lúc lấy báo giá và lúc gọi thực hiện.\n- Lệnh gọi này không ghi nợ hay giữ chỗ bất kỳ số dư nào.\n\n> Use your project UUID and the endpoint-appropriate API key from the merchant dashboard.\n\n#### Interactive request: `POST /v1/convert/price`\n  - `from_currency` (enum, required): BTC,ETH,USDT,USDC,TRX,BNB,GRAM,SOL,POL,LTC,DASH,DOGE,ZEC,XRP,XMR\n  - `to_currency` (enum, required): USDT,USDC,BTC,ETH,TRX,BNB,GRAM,SOL,POL,LTC,DASH,DOGE,ZEC,XRP,XMR\n  - `amount` (decimal, required)\n  - `amount_type` (enum, required): from,to\n\n## Thực hiện chuyển đổi\n\nThực hiện một lệnh chuyển đổi theo giá thị trường hiện tại và cập nhật số dư cửa hàng của bạn. Không có bước riêng để \"xác nhận báo giá\" — hãy gọi trực tiếp endpoint này với số tiền bạn muốn chuyển đổi.\n\n`POST /v1/convert`\n\n> **INFO:** **Tính idempotent.** Lặp lại chính xác cùng một yêu cầu (cùng `from_currency`, `to_currency`, `amount`, `amount_type`) trong khoảng một phút sau lần gọi đầu tiên sẽ trả về lệnh chuyển đổi đã tồn tại thay vì tạo một lệnh thứ hai. Sau khoảng thời gian đó, một yêu cầu giống hệt sẽ được coi là một lệnh chuyển đổi mới — đừng thử lại một cách mù quáng khi gặp timeout mà không kiểm tra kết quả của lần gọi trước.\n\n> **WARNING:** Endpoint này bị giới hạn ở mức **10 yêu cầu mỗi phút** cho mỗi bên gọi — nghiêm ngặt hơn giới hạn API chung — vì mỗi lệnh gọi đều di chuyển số dư thực.\n\n### Tham số yêu cầu\n\n| Trường | Kiểu | Bắt buộc | Mô tả | Giá trị |\n|--------|------|----------|-------|---------|\n| `from_currency` | string | có | Đồng tiền nguồn | `BTC`, `ETH`, `USDT`, `USDC`, `TRX`, `BNB`, `GRAM`, `SOL`, `POL`, `LTC`, `DASH`, `DOGE`, `ZEC`, `XRP`, `XMR` |\n| `to_currency` | string | có | Đồng tiền đích. Phải khác `from_currency` | `USDT`, `USDC`, `BTC`, `ETH`, `TRX`, `BNB`, `GRAM`, `SOL`, `POL`, `LTC`, `DASH`, `DOGE`, `ZEC`, `XRP`, `XMR` |\n| `amount` | decimal | có | Số tiền cần chuyển đổi, lớn hơn `0` |  |\n| `amount_type` | string | có | `amount` đề cập đến phía nào | `from`, `to` |\n\n**🟢 200 OK** · `application/json`\n\n```json\n{\n  \"state\": 0,\n  \"result\": {\n    \"id\": 12345,\n    \"type\": \"manual\",\n    \"status\": \"completed\",\n    \"from_currency\": \"BTC\",\n    \"to_currency\": \"USDT\",\n    \"from_amount\": \"0.01000000\",\n    \"requested_from_amount\": \"0.01000000\",\n    \"refund_amount\": null,\n    \"to_amount\": \"947.86690000\",\n    \"exchange_rate\": \"94786.69000000\",\n    \"fee_amount\": \"0.00000000\",\n    \"from_amount_usd\": \"947.87\",\n    \"to_amount_usd\": \"947.87\",\n    \"processed_at\": \"2026-01-20T15:30:24Z\",\n    \"created_at\": \"2026-01-20T15:30:22Z\"\n  }\n}\n```\n\n#### Trường phản hồi\n\n| Trường | Kiểu | Mô tả |\n|--------|------|-------|\n| `id` | int | ID lệnh chuyển đổi do hệ thống cấp |\n| `type` | string | Luôn là `manual` đối với API này |\n| `status` | string | Trạng thái hiện tại (xem «Trạng thái chuyển đổi» bên dưới) |\n| `from_currency` | string | Đồng tiền nguồn |\n| `to_currency` | string | Đồng tiền đích |\n| `from_amount` | string | Số tiền bị ghi nợ bằng `from_currency` |\n| `requested_from_amount` | string \\| null | Số tiền nguồn bạn yêu cầu ban đầu khi `amount_type = from`. `null` khi `amount_type = to` |\n| `refund_amount` | string \\| null | Phần của số tiền đã ghi nợ trước được hoàn lại cho bạn sau khi khớp lệnh một phần. `null` nếu lệnh khớp hoàn toàn |\n| `to_amount` | string | Số tiền được ghi có bằng `to_currency` |\n| `exchange_rate` | string | Tỷ giá thực tế áp dụng cho lệnh chuyển đổi này — 1 đơn vị `from_currency` bằng bao nhiêu `to_currency` (đã bao gồm mức giá của nền tảng) |\n| `fee_amount` | string | Phí nền tảng tính cho lệnh chuyển đổi này, tính bằng `from_currency` hoặc `to_currency` tùy theo hướng giao dịch. Đã được phản ánh trong `exchange_rate` — hiển thị để minh bạch |\n| `from_amount_usd` | string \\| null | Giá trị quy đổi sang USD của `from_amount` |\n| `to_amount_usd` | string \\| null | Giá trị quy đổi sang USD của `to_amount` |\n| `processed_at` | string (ISO 8601) \\| null | Thời điểm lệnh chuyển đổi hoàn tất thực hiện. `null` khi vẫn đang xử lý |\n| `created_at` | string (ISO 8601) | Thời điểm lệnh chuyển đổi được tạo |\n\n#### Trạng thái chuyển đổi\n\n| Trạng thái | Mô tả |\n|------------|-------|\n| `pending` | Đã tạo, chưa gửi đến thị trường |\n| `processing` | Số dư đã bị khóa, lệnh đã được đặt trên thị trường |\n| `completed` | Đã thực hiện hoàn toàn — `to_amount` đã được ghi có vào số dư của bạn |\n| `failed` | Không thể thực hiện — mọi khoản đã ghi nợ trước đó được hoàn lại tự động |\n| `partially_completed` | Chỉ áp dụng cho các cặp tiền tệ không có thị trường trực tiếp (được định tuyến qua một đồng tiền trung gian): chặng đầu tiên đã hoàn tất nhưng chặng thứ hai thất bại. Bạn được ghi có bằng đồng tiền trung gian thay vì `to_currency` — hãy chuyển đổi lại từ đó để đạt được mục tiêu ban đầu |\n\n#### Interactive request: `POST /v1/convert`\n  - `from_currency` (enum, required): BTC,ETH,USDT,USDC,TRX,BNB,GRAM,SOL,POL,LTC,DASH,DOGE,ZEC,XRP,XMR\n  - `to_currency` (enum, required): USDT,USDC,BTC,ETH,TRX,BNB,GRAM,SOL,POL,LTC,DASH,DOGE,ZEC,XRP,XMR\n  - `amount` (decimal, required)\n  - `amount_type` (enum, required): from,to\n\n## Lỗi\n\nKhi thất bại, phản hồi có `state: 1` và một `error_code` — dùng chung cho `/v1/convert/price` và `/v1/convert`:\n\n**🔴 422 / 400** · `application/json`\n\n```json\n{\n  \"state\": 1,\n  \"error_code\": \"amount_too_small\",\n  \"errors\": {\n    \"amount\": \"Amount is too small for this conversion. Please increase the amount and try again.\"\n  }\n}\n```\n\n| `error_code` | Mã trạng thái HTTP | Mô tả |\n|--------------|---------------------|-------|\n| `validation_failed` | 422 | Tham số không hợp lệ hoặc thiếu, hoặc bị từ chối do quy tắc nghiệp vụ (ví dụ: số dư không đủ) — xem trường `errors` để biết chi tiết |\n| `amount_too_small` | 422 | `amount` thấp hơn mức giao dịch tối thiểu cho cặp tiền tệ này |\n| `convert_unavailable` | 400 | Hiện không thể thực hiện lệnh chuyển đổi (dữ liệu thị trường không khả dụng hoặc không có tuyến đường giữa hai đồng tiền) — vui lòng thử lại sau |\n| `internal_error` | 400 | Lỗi máy chủ nội bộ không mong muốn khi xử lý yêu cầu |\n\n## Tự động chuyển đổi các khoản thanh toán đến\n\nTự động chuyển đổi là một cài đặt dự án cho hóa đơn đến và tín dụng ví tĩnh. Nó được cấu hình trong bảng điều khiển thương nhân, không phải bằng cách thêm các trường vào `/v1/payment`. Mỗi quy tắc chọn một hoặc nhiều loại tiền nguồn và một loại tiền đích.\n\nKhi quá trình chuyển đổi hoàn tất, thông tin thanh toán và webhook của thương nhân có thể bao gồm:\n\n```json\n{\n  \"payment_amount\": \"0.14800000\",\n  \"merchant_amount\": \"0.146520000000000000\",\n  \"payer_currency\": \"XMR\",\n  \"convert\": {\n    \"to_currency\": \"USDT\",\n    \"rate\": \"323.21000000\",\n    \"amount\": \"47.262015740000000000\"\n  }\n}\n```\n\nCác miền số tiền được tách biệt có chủ ý:\n\n- `payment_amount` — số tiền được phát hiện trên chuỗi theo loại tiền thanh toán nguồn;\n- `merchant_amount` — số tiền ròng nguồn được tính cho thương nhân trước khi chuyển đổi;\n- `convert.amount` — số tiền được ghi có vào `convert.to_currency`;\n- `convert.rate` — tỷ giá chuyển đổi đã thực hiện, không phải là giá bạn nên tính toán lại tại chỗ.\n\n> **WARNING:** Sự thiếu hụt của `convert` có ý nghĩa: việc chuyển đổi có thể chưa hoàn tất, có thể chưa được cấu hình cho nguồn đó, hoặc có thể đã quay về tín dụng bằng đơn vị tiền tệ nguồn. Không bao giờ tự tạo một số tiền mục tiêu từ `/exchange-rates` hoặc một giá thị trường công khai.\n\n### Thất bại tự động chuyển đổi và quay về\n\nChuyển đổi xảy ra sau khi nhận thanh toán blockchain. Tính khả dụng của thị trường, kích thước lệnh tối thiểu, giới hạn độ chính xác, thời gian chờ trao đổi và khả năng thanh khoản không đủ có thể làm chậm hoặc ngăn cản việc chuyển đổi.\n\n- Các khoản gửi dưới mức tối thiểu toàn cầu/dự án sẽ bỏ qua đường ống chuyển đổi và ghi có bằng đơn vị tiền tệ nguồn.\n- Các lỗi tạm thời có thể được thử lại một cách bất đồng bộ.\n- Các khoản tiền gửi lớn hoặc không thể giao dịch có thể quay lại việc ghi có theo tiền tệ nguồn sau khi chính sách thử lại đã được sử dụng hết.\n- Do đó, một khoản thanh toán có thể hợp lệ ngay cả khi việc chuyển đổi sang tiền tệ mục tiêu mong muốn không xảy ra.\n\nTích hợp của bạn nên lưu trữ khoản thanh toán đã xác minh trước, sau đó đối chiếu số tiền thực tế đã được ghi có từ thông tin thanh toán, khối `convert` tùy chọn và số dư của nhà bán hàng. Không chặn việc xác nhận webhook thanh toán trong khi chờ hệ thống phân tích hoặc thông báo của riêng bạn.\n\n### Kiểm tra chấp nhận tự động chuyển đổi\n\nKiểm tra ít nhất: chuyển đổi trực tiếp thành công, chuyển đổi qua cầu/nhiều bước, lượng nhỏ dưới mức tối thiểu, thử lại tạm thời, quay về tiền tệ nguồn, thanh toán thiếu, thanh toán thừa, webhook trùng lặp, thiếu `convert`, và đối soát sau khi hết thời gian không rõ ràng.\n\n## Các trường hợp biên của chuyển đổi thủ công\n\n- `/v1/convert/price` là bản xem trước chỉ mang tính tham khảo; biến động thị trường có thể thay đổi kết quả thực hiện.\n- `amount_type: from` sửa yêu cầu bên nguồn, trong khi `amount_type: to` yêu cầu số tiền bên mục tiêu. Không hoán đổi ý nghĩa khi trình bày giao diện xác nhận.\n- Một cặp không có thị trường trực tiếp có thể được định tuyến qua một đồng tiền trung gian. Nếu chỉ một chặng được thực hiện, `partially_completed` sẽ báo cáo tín dụng trung gian.\n- Nếu một lệnh thực thi hết thời gian chờ, hãy đối chiếu trước khi thử lại. Một lệnh thị trường vẫn có thể được thực hiện ngay cả khi phản hồi HTTP của nó bị mất.\n- Xử lý `failed` như một trạng thái để đối chiếu, không phải là quyền để áp dụng một mục cân bằng bù tại địa phương; nền tảng sở hữu kế toán ghi nợ/hoàn tiền."
+  },
+  {
+    "slug": "directions",
+    "locale": "vi",
+    "title": "Directions",
+    "description": "Retrieve the list of available deposit and withdrawal directions with their current statuses and fees.",
+    "headings": [
+      {
+        "level": 2,
+        "text": "List directions",
+        "slug": "list-directions"
+      },
+      {
+        "level": 3,
+        "text": "Request example",
+        "slug": "request-example"
+      },
+      {
+        "level": 3,
+        "text": "Response example",
+        "slug": "response-example"
+      },
+      {
+        "level": 3,
+        "text": "Response fields",
+        "slug": "response-fields"
+      },
+      {
+        "level": 3,
+        "text": "Direction statuses",
+        "slug": "direction-statuses"
+      },
+      {
+        "level": 3,
+        "text": "Withdrawal fee types",
+        "slug": "withdrawal-fee-types"
+      }
+    ],
+    "markdown": "The endpoint returns all supported currency + network pairs with their current statuses, limits, and estimated withdrawal fees. Use it to dynamically build a currency selector UI and show users the withdrawal cost upfront.\n\n## List directions\n\n`GET /v1/directions`\n\nNo authentication is required beyond the standard project signature. For a GET request, sign an empty body:\n`hash_hmac('sha256', base64_encode(''), $apiKey)`\n\n> **INFO:** Sign the request with an empty body:\n> `hash_hmac('sha256', base64_encode(''), $apiKey)`\n\n### Request example\n\n```bash\ncurl -X GET https://api.2328.io/api/v1/directions \\\n  -H \"project: YOUR_PROJECT_UUID\" \\\n  -H \"sign: YOUR_HMAC_SIGNATURE\"\n```\n\n### Response example\n\n```json\n{\n  \"state\": 0,\n  \"result\": [\n    {\n      \"network\": \"Tron\",\n      \"currency\": \"USDT\",\n      \"deposit_status\": \"active\",\n      \"withdrawal_status\": \"active\",\n      \"min_deposit\": \"1.000000000000000000\",\n      \"max_deposit\": \"50000.000000000000000000\",\n      \"min_withdrawal\": \"5.000000000000000000\",\n      \"max_withdrawal\": \"50000.000000000000000000\",\n      \"deposit_fee_percent\": \"1.00\",\n      \"withdrawal_fee\": \"2.500000000000000000\",\n      \"withdrawal_fee_type\": \"fixed\"\n    },\n    {\n      \"network\": \"Bitcoin\",\n      \"currency\": \"BTC\",\n      \"deposit_status\": \"inactive\",\n      \"withdrawal_status\": \"active\",\n      \"min_deposit\": \"0.000100000000000000\",\n      \"max_deposit\": \"2.000000000000000000\",\n      \"min_withdrawal\": \"0.000100000000000000\",\n      \"max_withdrawal\": \"2.000000000000000000\",\n      \"deposit_fee_percent\": \"1.00\",\n      \"withdrawal_fee\": null,\n      \"withdrawal_fee_type\": \"estimated\"\n    }\n  ]\n}\n```\n\n### Response fields\n\n| Field | Type | Description |\n|-------|------|-------------|\n| `network` | string | Network name (e.g. `Tron`, `Bitcoin`, `Ethereum`) |\n| `currency` | string | Currency code (e.g. `USDT`, `BTC`, `ETH`) |\n| `deposit_status` | string | Deposit availability status (see below) |\n| `withdrawal_status` | string | Withdrawal availability status (see below) |\n| `min_deposit` | string \\| null | Minimum deposit amount. `null` — no limit |\n| `max_deposit` | string \\| null | Maximum deposit amount. `null` — no limit |\n| `min_withdrawal` | string \\| null | Minimum withdrawal amount. `null` — no limit |\n| `max_withdrawal` | string \\| null | Maximum withdrawal amount. `null` — no limit |\n| `deposit_fee_percent` | string | Effective deposit fee percentage for the authorized project and this direction. For example, `1.00` means 1% |\n| `withdrawal_fee` | string \\| null | Estimated withdrawal fee in the direction's currency. `null` — not available yet |\n| `withdrawal_fee_type` | string | Fee type: `fixed`, `estimated`, or `unknown` (see below) |\n\n### Direction statuses\n\n| Status | Description |\n|--------|-------------|\n| `active` | Direction is fully operational |\n| `inactive` | Temporarily unavailable (maintenance) |\n| `disabled` | Not supported |\n\n> **WARNING:** If `deposit_status` or `withdrawal_status` is anything other than `active`, the corresponding operation will be rejected with a [`direction_disabled`](#direction-disabled-error) error. Use this endpoint to hide unavailable directions in your UI before the user attempts an operation.\n\n### Withdrawal fee types\n\n| Type | Description |\n|------|-------------|\n| `fixed` | Fixed fee amount in the `withdrawal_fee` field |\n| `estimated` | Estimated fee based on the current network fee. The final amount may differ slightly — use [`/v1/payout/calc`](/api/payouts#calculate-payout) for a precise quote |\n| `unknown` | No fee configured for this direction |"
+  },
+  {
+    "slug": "balance",
+    "locale": "vi",
+    "title": "Số dư",
+    "description": "Lấy danh sách các tài khoản merchant cùng số dư của từng đồng tiền.",
+    "headings": [
+      {
+        "level": 2,
+        "text": "Lấy số dư",
+        "slug": "get-balance"
+      },
+      {
+        "level": 3,
+        "text": "Trường phản hồi",
+        "slug": "response-fields"
+      },
+      {
+        "level": 3,
+        "text": "Ví dụ phản hồi",
+        "slug": "response-example"
+      }
+    ],
+    "markdown": "Endpoint Balance trả về toàn bộ tài khoản merchant trong project cùng với số dư khả dụng, giá trị quy đổi USD và bất kỳ khoản nào đang bị khóa.\n\n## Lấy số dư\n\nTrả về danh sách các tài khoản merchant. Yêu cầu không có thân — chữ ký được tính trên một chuỗi rỗng.\n\n### Trường phản hồi\n\nMỗi tài khoản trong `result` bao gồm:\n\n| Field | Type | Description |\n|-------|------|-------------|\n| `uuid` | string | UUID tài khoản |\n| `status` | string | Trạng thái tài khoản (`active`, `disabled`) |\n| `currency_code` | string | Đơn vị tiền của tài khoản |\n| `balance` | decimal | Số dư khả dụng |\n| `balance_usd` | decimal | Số dư khả dụng quy ra USD |\n| `locked_balance` | decimal | Số tiền bị khóa do AML |\n\n### Ví dụ phản hồi\n\n```json\n{\n  \"state\": 0,\n  \"result\": [\n    {\n      \"uuid\": \"abc123-def456-...\",\n      \"status\": \"active\",\n      \"currency_code\": \"USDT\",\n      \"balance\": \"1250.50\",\n      \"balance_usd\": \"1250.50\",\n      \"locked_balance\": \"0.00\"\n    },\n    {\n      \"uuid\": \"def456-abc789-...\",\n      \"status\": \"active\",\n      \"currency_code\": \"BTC\",\n      \"balance\": \"0.01320000\",\n      \"balance_usd\": \"1251.20\",\n      \"locked_balance\": \"0.00000000\"\n    }\n  ]\n}\n```\n\n> Use your project UUID and the endpoint-appropriate API key from the merchant dashboard.\n\n#### Interactive request: `GET /v1/balance`"
+  },
+  {
+    "slug": "exchange-rates",
+    "locale": "vi",
+    "title": "Tỷ giá",
+    "description": "Endpoint công khai để lấy tỷ giá hiện tại giữa các đồng tiền pháp định và tiền điện tử.",
+    "headings": [
+      {
+        "level": 2,
+        "text": "Lấy tỷ giá",
+        "slug": "get-exchange-rates"
+      },
+      {
+        "level": 3,
+        "text": "Ví dụ phản hồi",
+        "slug": "response-example"
+      },
+      {
+        "level": 3,
+        "text": "Cách đọc kết quả",
+        "slug": "how-to-read-the-result"
+      },
+      {
+        "level": 2,
+        "text": "Ví dụ PHP",
+        "slug": "php-example"
+      },
+      {
+        "level": 2,
+        "text": "Ví dụ cURL",
+        "slug": "curl-example"
+      },
+      {
+        "level": 2,
+        "text": "Crypto pair prices",
+        "slug": "crypto-pair-prices"
+      },
+      {
+        "level": 3,
+        "text": "Response example",
+        "slug": "prices-response-example"
+      },
+      {
+        "level": 3,
+        "text": "Response fields",
+        "slug": "prices-response-fields"
+      },
+      {
+        "level": 3,
+        "text": "cURL example",
+        "slug": "prices-curl-example"
+      }
+    ],
+    "markdown": "Endpoint tỷ giá trả về một ma trận tỷ giá hiện tại giữa toàn bộ các đồng tiền được hỗ trợ — bao gồm cả tiền pháp định (USD, EUR, RUB, v.v.) và tiền điện tử (BTC, ETH, USDT, v.v.).\n\n> **INFO:** Đây là một **endpoint công khai**. Nó không yêu cầu xác thực và không cần các header `project` hoặc `sign`.\n\n## Lấy tỷ giá\n\n`GET /v1/exchange-rates`\n\n### Ví dụ phản hồi\n\n```json\n{\n  \"state\": 0,\n  \"result\": {\n    \"USD\": {\n      \"USD\": \"1.00000000\",\n      \"EUR\": \"0.86090000\",\n      \"RUB\": \"78.32190000\",\n      \"BTC\": \"0.00001055\",\n      \"USDT\": \"1.00000000\"\n    },\n    \"BTC\": {\n      \"USD\": \"94786.69000000\",\n      \"EUR\": \"81589.12000000\",\n      \"ETH\": \"29.02345678\",\n      \"USDT\": \"94786.69000000\"\n    }\n  }\n}\n```\n\n### Cách đọc kết quả\n\nPhản hồi là một object lồng nhau: `result[FROM][TO]` là tỷ giá quy đổi 1 đơn vị `FROM` sang `TO`.\n\n- `result[\"USD\"][\"RUB\"] = 78.32` nghĩa là 1 USD = 78.32 RUB\n- `result[\"BTC\"][\"USD\"] = 94786.69` nghĩa là 1 BTC = $94,786.69\n\n## Ví dụ PHP\n\n```php\n<?php\n$ch = curl_init('https://api.2328.io/api/v1/exchange-rates');\ncurl_setopt_array($ch, [ CURLOPT_RETURNTRANSFER => true ]);\n\n$response = json_decode(curl_exec($ch), true);\n\nif ($response['state'] === 0) {\n    $rates = $response['result'];\n    $rubAmount = bcmul(100, $rates['USD']['RUB'], 2);\n    echo \"100 USD = {$rubAmount} RUB\\n\";\n}\n```\n\n## Ví dụ cURL\n\n```bash\ncurl https://api.2328.io/api/v1/exchange-rates\n```\n\n> **WARNING:** Tỷ giá được cập nhật thường xuyên nhưng không được đảm bảo cho mục đích giao dịch. Hãy luôn tải lại tỷ giá ngay trước khi tạo thanh toán hoặc rút tiền để giảm thiểu trượt giá.\n\n## Crypto pair prices\n\n`GET /v1/prices`\n\nPublic price feed for cryptocurrency pairs. No authentication required.\n\nReturns all supported pairs — direct coin→USDT pairs and synthetic cross-pairs via USDT (e.g. TRX→TON). Price already includes the platform markup.\n\n### Response example\n\n```json\n[\n  {\"from\": \"BTC\",  \"to\": \"USDT\", \"price\": \"105234.5\"},\n  {\"from\": \"ETH\",  \"to\": \"USDT\", \"price\": \"3812.08\"},\n  {\"from\": \"USDT\", \"to\": \"USDC\", \"price\": \"1.0012\"},\n  {\"from\": \"TRX\",  \"to\": \"TON\",  \"price\": \"0.000834\"}\n]\n```\n\n### Response fields\n\n| Field | Type | Description |\n|-------|------|-------------|\n| `from` | string | Source currency |\n| `to` | string | Target currency |\n| `price` | string | Rate: how many `to` units per 1 `from` unit |\n\n### cURL example\n\n```bash\ncurl https://api.2328.io/api/v1/prices\n```"
+  }
+]

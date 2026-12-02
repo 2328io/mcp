@@ -6,7 +6,7 @@ import { startHttpServer } from "./http/server.js";
 import { createLogger } from "./logger.js";
 import { RedisReplayStore } from "./security/redis-replay-store.js";
 import { TokenService } from "./security/tokens.js";
-import { startStdioServer } from "./stdio.js";
+import { startDocsStdioServer, startStdioServer } from "./stdio.js";
 import { VERSION } from "./version.js";
 
 function help(): string {
@@ -14,10 +14,11 @@ function help(): string {
 
 Usage:
   2328                     Open the interactive account menu
-  2328 --mcp               Run a local MCP server over stdio
+  2328 --mcp               Run a local wallet MCP server over stdio
   2328 --mcp --profile NAME
                            Use a named local profile
-  2328 --serve             Run the hosted OAuth MCP endpoint
+  2328 --docs-mcp          Run the public documentation MCP server over stdio (no credentials required)
+  2328 --serve             Run the hosted HTTP service (/mcp with OAuth + public /doc)
   2328 --help              Show this help
   2328 --version           Show the version
 
@@ -51,6 +52,23 @@ async function startMcp(args: string[]): Promise<void> {
   await startStdioServer(config, new TokenService(config), logger);
 }
 
+async function startDocsMcp(): Promise<void> {
+  const envDocsSite = process.env.DOCS_SITE_URL?.trim();
+  const envPublicBase = process.env.PUBLIC_BASE_URL?.trim();
+  const docsSiteUrl = envDocsSite && envDocsSite.length > 0 ? envDocsSite : "https://2328.io";
+  const publicBaseUrl = envPublicBase && envPublicBase.length > 0 ? envPublicBase : "https://mcp.2328.io";
+  const config = loadConfig({
+    ...process.env,
+    TRANSPORT: "stdio",
+    PUBLIC_BASE_URL: publicBaseUrl,
+    DOCS_SITE_URL: docsSiteUrl,
+    PROJECT_ID: "docs-stdio-unused",
+    API_KEY: "docs-stdio-unused-key",
+  });
+  const logger = createLogger(config);
+  await startDocsStdioServer(config, logger);
+}
+
 async function startHostedServer(): Promise<void> {
   const config = loadConfig({ ...process.env, TRANSPORT: "http" });
   const logger = createLogger(config);
@@ -78,6 +96,10 @@ async function main(): Promise<void> {
   }
   if (args.includes("--version") || args.includes("-v")) {
     console.log(VERSION);
+    return;
+  }
+  if (args.includes("--docs-mcp")) {
+    await startDocsMcp();
     return;
   }
   if (args.includes("--mcp") || args.includes("--stdio")) {

@@ -182,7 +182,7 @@ export class Payments2328Client {
         const headers: Record<string, string> = {
           accept: "application/json",
           "content-type": "application/json",
-          "user-agent": `2328-wallet-cli/${VERSION} (+https://doc.2328.io)`,
+          "user-agent": `2328-wallet-cli/${VERSION} (+https://2328.io/api)`,
         };
         if (keyType !== "public") {
           if (!key) throw new UpstreamError("This connection has no payout API key", 403, "PAYOUT_KEY_REQUIRED");

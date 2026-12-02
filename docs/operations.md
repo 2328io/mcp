@@ -57,9 +57,13 @@ curl -fsS https://mcp.2328.io/readyz
 curl -fsS https://mcp.2328.io/.well-known/oauth-authorization-server
 curl -fsS https://mcp.2328.io/.well-known/oauth-protected-resource
 curl -i https://mcp.2328.io/mcp
+curl -fsS -X POST https://mcp.2328.io/doc \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json, text/event-stream" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}'
 ```
 
-The first two requests must return `200`. The unauthenticated `/mcp` request must return `401` with a `WWW-Authenticate` header pointing to the protected-resource metadata. Complete one end-to-end OAuth connection from a supported MCP client before announcing the endpoint publicly.
+The first two requests must return `200`. The unauthenticated `/mcp` request must return `401` with a `WWW-Authenticate` header pointing to the protected-resource metadata. The unauthenticated `/doc` request must return `200` with the read-only documentation tool list (`list_docs`, `search_docs`, `get_doc`, `get_integration_guide`). Complete one end-to-end OAuth connection from a supported MCP client before announcing the wallet endpoint publicly.
 
 ## Upgrade and rollback
 

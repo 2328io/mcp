@@ -1,5 +1,7 @@
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 import type { Config } from "./config.js";
+import { publicDocsMcpUrl, publicMcpUrl } from "./config.js";
+import { createDocsMcpServer } from "./docs/mcp-server.js";
 import { SCOPES, type Principal } from "./domain.js";
 import type { Logger } from "./logger.js";
 import { createMcpServer } from "./mcp/server.js";
@@ -19,4 +21,14 @@ export async function startStdioServer(config: Config, tokens: TokenService, log
   const server = createMcpServer(config, principal, tokens, logger);
   await server.connect(new StdioServerTransport());
   logger.info("2328 MCP stdio server started");
+}
+
+export async function startDocsStdioServer(config: Config, logger: Logger): Promise<void> {
+  const server = createDocsMcpServer({
+    docsSiteUrl: config.DOCS_SITE_URL,
+    docsMcpUrl: publicDocsMcpUrl(config),
+    walletMcpUrl: publicMcpUrl(config),
+  });
+  await server.connect(new StdioServerTransport());
+  logger.info("2328 Documentation MCP stdio server started");
 }

@@ -1,0 +1,805 @@
+[
+  {
+    "slug": "general",
+    "locale": "id",
+    "title": "Informasi Umum",
+    "description": "Spesifikasi teknis untuk integrasi pemrosesan pembayaran dan penarikan kripto dengan 2328.io.",
+    "headings": [
+      {
+        "level": 2,
+        "text": "Memulai",
+        "slug": "getting-started"
+      },
+      {
+        "level": 2,
+        "text": "Base URL",
+        "slug": "base-url"
+      },
+      {
+        "level": 2,
+        "text": "Apa yang dapat Anda lakukan",
+        "slug": "what-you-can-do"
+      },
+      {
+        "level": 2,
+        "text": "Batas laju permintaan",
+        "slug": "rate-limits"
+      },
+      {
+        "level": 2,
+        "text": "Pilih pola integrasi yang tepat",
+        "slug": "choose-the-right-integration-pattern"
+      },
+      {
+        "level": 2,
+        "text": "Invarian integrasi",
+        "slug": "integration-invariants"
+      },
+      {
+        "level": 2,
+        "text": "Data yang disarankan untuk disimpan",
+        "slug": "recommended-data-to-persist"
+      },
+      {
+        "level": 2,
+        "text": "Deskripsi transaksi",
+        "slug": "transaction-description"
+      }
+    ],
+    "markdown": "Selamat datang di dokumentasi API 2328.io. Referensi ini menjelaskan cara mengintegrasikan pemrosesan pembayaran kripto dan penarikan ke dalam aplikasi Anda.\n\n## Memulai\n\nUntuk memulai integrasi:\n\n1. Buat akun merchant dan project di [2328.io](https://2328.io)\n2. Dapatkan **project UUID** dan **API key** Anda dari pengaturan project\n3. Buat **Payout API key** terpisah jika Anda berencana menggunakan penarikan\n4. Baca bagian [Authentication](/api/authentication) untuk mempelajari cara menandatangani permintaan\n5. Lakukan panggilan [Create Payment](/api/payments) pertama Anda\n\n## Base URL\n\nSemua permintaan API produksi menggunakan base URL berikut:\n\n```\nhttps://api.2328.io/api\n```\n\n> **WARNING:** Semua permintaan harus dilakukan melalui **HTTPS**. Permintaan tanpa HTTPS akan diblokir.\n\n## Apa yang dapat Anda lakukan\n\nDengan API 2328.io Anda dapat:\n\n- **Menerima pembayaran kripto** — buat sesi pembayaran dan arahkan pelanggan ke checkout terhosting atau Telegram MiniApp\n- **Menarik dana** — kirim penarikan secara terprogram dari saldo merchant Anda ke alamat blockchain mana pun\n- **Cek saldo** — lihat saldo akun merchant per mata uang, ekuivalen USD, dan jumlah yang terkunci AML\n- **Menggunakan dompet statis** — buat alamat deposit permanen yang terikat pada pengguna atau pesanan\n- **Mengambil nilai tukar** — dapatkan nilai tukar real-time untuk pasangan fiat dan kripto\n- **Menerima webhook** — dapatkan notifikasi seketika saat status pembayaran berubah\n## Batas laju permintaan\n\nAPI mengizinkan hingga **10 permintaan per detik per project**. Permintaan yang melebihi batas akan menerima respon HTTP `429 Too Many Requests` — mundur dan coba lagi.\n\n## Pilih pola integrasi yang tepat\n\n| Persyaratan | Pola yang disarankan | Mengapa |\n|-------------|---------------------|-----|\n| Biarkan pelanggan memilih cara membayar | Checkout yang dihosting | Buat pembayaran dan alihkan ke `result.url`; 2328.io menampilkan arah yang tersedia saat ini. |\n| Pertahankan pelanggan di dalam checkout Anda sendiri | Tagihan dengan alamat langsung **H2H** | Kirim `to_currency` dan `network` saat membuat pembayaran; tampilkan `address`, `payer_amount`, dan `qr` yang dikembalikan. |\n| Kenakan biaya tepat sesuai `25 USDT` atau `0.001 BTC` | Tagihan dalam denominasi kripto | Letakkan cryptocurrency di `currency` dan jumlah desimal yang tepat di `amount`. |\n| Berikan setiap pengguna alamat deposit yang dapat digunakan kembali | Dompet statis | Alamat ini bersifat permanen dan dapat menerima banyak deposit independen. |\n| Normalkan aset yang masuk menjadi satu mata uang saldo | Konversi otomatis | Konfigurasikan aturan proyek di dashboard dan gunakan hasil `convert` saat konversi selesai. |\n| Tukar saldo merchant yang ada | Konversi manual | Pratinjau dengan `/v1/convert/price`, lalu eksekusi dengan `/v1/convert`. |\n| Kirim dana ke alamat blockchain | Pembayaran | Gunakan kunci API Payout yang terpisah, hitung terlebih dahulu, dan rekonsiliasi status pembayaran. |\n\n> **INFO:** Hosted checkout dan H2H adalah dua presentasi dari Payment API yang sama. H2H tidak membuat pembayaran yang lebih lemah atau tidak ditandatangani: backend tetap membuat faktur, 2328.io tetap memiliki alamat dan status, dan webhook yang ditandatangani tetap menjadi otoritas untuk penyelesaian.\n\n## Invarian integrasi\n\nAturan-aturan ini berlaku untuk setiap integrasi produksi:\n\n- **Backend only** — jaga kunci API agar tidak keluar dari browser, aplikasi seluler, log, analitik, dan tangkapan layar dukungan.\n- **Decimal strings** — kirim dan simpan uang sebagai string. Jangan pernah membulatkan mata uang kripto atau nilai tukar dengan aritmetika floating-point biner.\n- **Immutable idempotency keys** — buat `order_id` sebelum permintaan pertama dan simpan permintaan lengkap bersamanya. Upaya ulang dengan `order_id` yang sama dapat mengembalikan objek asli daripada menerapkan bidang yang diubah.\n- **Webhook-first settlement** — pengalihan, polling klien, hash transaksi yang diberikan pengguna, dan batas waktu HTTP bukan bukti pembayaran.\n- **Verify, deduplicate, then mutate** — verifikasi HMAC, klaim catatan idempoten secara atomik, perbarui pesanan/saldo sekali, dan kembalikan HTTP 200 dengan cepat.\n- **Reconciliation** — secara berkala periksa status pembayaran, dompet statis, dan pembayaran agar webhook yang hilang tidak meninggalkan ketidaksepakatan permanen.\n- **Dynamic availability** — memvalidasi pasangan mata uang/jaringan dengan `/v1/directions`; aset yang didukung masih bisa memiliki satu arah setoran atau penarikan yang sementara dinonaktifkan.\n- **Explicit status policy** — tentukan bagaimana produk Anda menangani pembayaran sebagian, kelebihan pembayaran, kedaluwarsa, blokir AML, fallback konversi, dan timeout hulu yang ambigu sebelum diluncurkan.\n\n## Data yang disarankan untuk disimpan\n\nUntuk pembayaran, simpan minimal `uuid`, `order_id`, badan permintaan asli, `amount`, `currency`, `payer_currency`, `payer_amount`, `network`, `address`, `expires_at`, `payment_status` terbaru, `txid`, `payment_amount`, `merchant_amount`, blok `convert` opsional, dan payload webhook mentah yang telah diverifikasi.\n\nUntuk dompet statis, simpan dompet `uuid`, alamat, mata uang, jaringan, referensi pelanggan/akun, status, dan URL callback secara terpisah dari catatan setoran. Setiap setoran membutuhkan transaksi `uuid`, `txid`, status, jumlah yang diterima, jumlah pedagang, dan hasil konversi masing-masing.\n\n## Deskripsi transaksi\n\n`description` bersifat opsional saat membuat pembayaran, dompet statis, dan penarikan. Nilainya berupa string maksimal 500 karakter atau `null`. Spasi di awal dan akhir dihapus; nilai kosong menjadi `null`. Karakter markup yang tidak aman dan karakter kontrol ditolak; tab dan baris baru diizinkan.\n\nRespons API terautentikasi mengembalikan `description` yang tersimpan atau `null`. Deskripsi dompet statis tersedia di API dan Riwayat; formulir dompet statis publik tidak menampilkannya. Deskripsi pembayaran ditampilkan kepada pembayar pada formulir pembayaran.\n\nWebhook tidak menyertakan `description`.\n\n`description` bukan kunci idempotensi. Dalam satu proyek, percobaan ulang pembayaran dan penarikan menggunakan `order_id`; dompet statis juga mencocokkan `currency` dan `network`. Percobaan ulang mengembalikan deskripsi awal tanpa memperbaruinya. Penarikan tanpa `order_id` membuat permintaan baru.\n\nSetoran dompet statis mewarisi deskripsi dompet pada respons transaksi terautentikasi dan riwayat merchant. Dana masuk ke saldo bersama: kirim kembali `description: \"#client1\"` untuk penarikan berikutnya, termasuk dengan `from_currency`. Bidang ini terpisah dari `label` dompet dan `memo` blockchain.\n\nRiwayat menampilkan deskripsi pada baris dan detail transaksi. Filter `description` dan `orderId` mencari substring secara terpisah tanpa membedakan huruf besar/kecil dan digabungkan dengan AND. Ekspor CSV menggunakan sesi web merchant, menerapkan `orderId`, `description`, `dateFrom`, `dateTo`, `category`, dan `project`, serta mengekspor semua hasil tanpa batas paginasi. CSV UTF-8 menyertakan kolom Deskripsi; judul kolom dan label mengikuti bahasa merchant.\n\n```http\nGET /merchant/history/export?description=%23client1&dateFrom=2026-09-01&dateTo=2026-09-30&category=transactions&project=Main%20Store\n```"
+  },
+  {
+    "slug": "authentication",
+    "locale": "id",
+    "title": "Autentikasi & Penandatanganan Permintaan",
+    "description": "Tandatangani permintaan API dengan HMAC-SHA256 menggunakan project UUID dan API key Anda.",
+    "headings": [
+      {
+        "level": 2,
+        "text": "API key",
+        "slug": "api-keys"
+      },
+      {
+        "level": 2,
+        "text": "Header yang diperlukan",
+        "slug": "required-headers"
+      },
+      {
+        "level": 2,
+        "text": "Cara kerja tanda tangan",
+        "slug": "how-the-signature-works"
+      },
+      {
+        "level": 2,
+        "text": "Implementasi",
+        "slug": "implementations"
+      },
+      {
+        "level": 3,
+        "text": "Permintaan tanpa body (GET)",
+        "slug": "bodyless-requests-get"
+      },
+      {
+        "level": 2,
+        "text": "Contoh permintaan lengkap",
+        "slug": "full-request-example"
+      },
+      {
+        "level": 2,
+        "text": "Memverifikasi tanda tangan webhook",
+        "slug": "verifying-webhook-signatures"
+      }
+    ],
+    "markdown": "Setiap permintaan API (kecuali webhook masuk) harus membawa project UUID dan tanda tangan permintaan Anda. Tanda tangan membuktikan bahwa permintaan berasal dari Anda dan tidak ada yang mengubahnya selama pengiriman.\n\n## API key\n\n2328.io menggunakan **dua key** yang berbagi algoritma penandatanganan yang sama tetapi mencakup endpoint yang berbeda:\n\n| Key | Digunakan untuk |\n|-----|----------|\n| **API key** | Pembayaran, dompet statis, saldo, nilai tukar, dan verifikasi webhook pembayaran / dompet statis |\n| **Payout API key** | Semua endpoint `/v1/payout/*` dan verifikasi webhook penarikan |\n\nKedua key tersedia di pengaturan project Anda di [2328.io](https://2328.io). Contoh di bawah menyebut \"API key\" secara umum — gantikan dengan key yang sesuai untuk endpoint yang Anda panggil.\n\n> **INFO:** **Jangan pernah** mencampur kedua key: menandatangani permintaan penarikan dengan API key biasa (atau permintaan pembayaran dengan payout key) akan mengembalikan kesalahan tanda tangan.\n\n## Header yang diperlukan\n\n| Header | Tipe | Wajib | Deskripsi |\n|--------|------|----------|-------------|\n| `Content-Type` | string | ya | Selalu `application/json` |\n| `project` | string | ya | Project UUID Anda |\n| `sign` | string | ya | Tanda tangan HMAC-SHA256 dari permintaan, dihitung dengan API key Anda |\n| `User-Agent` | string | ya | Mengidentifikasi aplikasi Anda (mis. `MyShop/1.4 (+https://myshop.example)`). Permintaan tanpa `User-Agent` dapat diblokir. |\n\n## Cara kerja tanda tangan\n\nAnggap tanda tangan sebagai sidik jari dari body permintaan. Dibuat dengan:\n\n1. Serialisasi body ke JSON (kompak — tanpa spasi tambahan).\n2. Encode JSON tersebut ke Base64. Langkah ini menormalkan input lintas bahasa — setelah menjadi ASCII murni, setiap bahasa menghasilkan byte yang sama untuk HMAC.\n3. Hitung **HMAC-SHA256** dari string Base64 menggunakan API key Anda, lalu konversi hasilnya ke huruf kecil hex.\n\nUntuk **GET** dan tipe permintaan lain tanpa body, tandatangani string kosong sebagai pengganti JSON.\n\n> **INFO:** Tanda tangan string kosong bersifat konstan untuk API key tertentu. Anda dapat menyimpannya di cache jika melakukan banyak panggilan GET.\n\n## Implementasi\n\n#### php\n\n```php\n<?php\nfunction apiSign(array $data, string $apiKey): string {\n    $json = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);\n    $base64 = base64_encode($json);\n    return hash_hmac('sha256', $base64, $apiKey);\n}\n```\n\n#### js\n\n```js\nimport crypto from \"crypto\";\n\nexport function apiSign(data, apiKey) {\n  const json = JSON.stringify(data);\n  const base64 = Buffer.from(json).toString(\"base64\");\n  return crypto.createHmac(\"sha256\", apiKey).update(base64).digest(\"hex\");\n}\n```\n\n#### ts\n\n```ts\nimport { createHmac } from \"crypto\";\n\nexport function apiSign(data: object, apiKey: string): string {\n  const json = JSON.stringify(data);\n  const base64 = Buffer.from(json).toString(\"base64\");\n  return createHmac(\"sha256\", apiKey).update(base64).digest(\"hex\");\n}\n```\n\n#### python\n\n```python\nimport json\nimport hmac\nimport hashlib\nimport base64\n\ndef api_sign(data: dict, api_key: str) -> str:\n    # ensure_ascii=False keeps non-ASCII characters (Cyrillic, Chinese, …)\n    # as-is. Without it, Python escapes them to \\uXXXX and the signature\n    # diverges from PHP / Node / Go.\n    body = json.dumps(data, separators=(\",\", \":\"), ensure_ascii=False)\n    b64 = base64.b64encode(body.encode(\"utf-8\")).decode()\n    return hmac.new(api_key.encode(), b64.encode(), hashlib.sha256).hexdigest()\n```\n\n#### go\n\n```go\npackage sign\n\nimport (\n    \"bytes\"\n    \"crypto/hmac\"\n    \"crypto/sha256\"\n    \"encoding/base64\"\n    \"encoding/hex\"\n    \"encoding/json\"\n)\n\nfunc ApiSign(data any, apiKey string) (string, error) {\n    // json.Encoder with SetEscapeHTML(false) — without it, Go escapes <, >, &\n    // to \\u003c etc., which breaks compatibility with PHP / Node / Python.\n    var buf bytes.Buffer\n    enc := json.NewEncoder(&buf)\n    enc.SetEscapeHTML(false)\n    if err := enc.Encode(data); err != nil {\n        return \"\", err\n    }\n    // Encoder appends a trailing newline — drop it.\n    body := bytes.TrimRight(buf.Bytes(), \"\\n\")\n\n    b64 := base64.StdEncoding.EncodeToString(body)\n    h := hmac.New(sha256.New, []byte(apiKey))\n    h.Write([]byte(b64))\n    return hex.EncodeToString(h.Sum(nil)), nil\n}\n```\n\n### Permintaan tanpa body (GET)\n\nUntuk permintaan tanpa body (mis. `GET /v1/payout/status/{uuid}`), tandatangani string kosong:\n\n#### curl\n\n```curl\nSIGN=$(printf '' | openssl dgst -sha256 -hmac \"$API_KEY\" -hex | awk '{print $NF}')\n```\n\n#### php\n\n```php\n$sign = hash_hmac('sha256', base64_encode(''), $apiKey);\n```\n\n#### js\n\n```js\nimport { createHmac } from \"crypto\";\n\nconst sign = createHmac(\"sha256\", apiKey)\n  .update(Buffer.from(\"\").toString(\"base64\"))\n  .digest(\"hex\");\n```\n\n#### ts\n\n```ts\nimport { createHmac } from \"crypto\";\n\nconst sign: string = createHmac(\"sha256\", apiKey)\n  .update(Buffer.from(\"\").toString(\"base64\"))\n  .digest(\"hex\");\n```\n\n#### python\n\n```python\nimport hmac\nimport hashlib\nimport base64\n\nsign = hmac.new(\n    api_key.encode(),\n    base64.b64encode(b\"\").decode().encode(),\n    hashlib.sha256,\n).hexdigest()\n```\n\n#### go\n\n```go\npackage sign\n\nimport (\n    \"crypto/hmac\"\n    \"crypto/sha256\"\n    \"encoding/base64\"\n    \"encoding/hex\"\n)\n\nfunc EmptyBodySign(apiKey string) string {\n    b64 := base64.StdEncoding.EncodeToString([]byte(\"\"))\n    h := hmac.New(sha256.New, []byte(apiKey))\n    h.Write([]byte(b64))\n    return hex.EncodeToString(h.Sum(nil))\n}\n```\n\n## Contoh permintaan lengkap\n\n#### curl\n\n```curl\ncurl -X POST https://api.2328.io/api/v1/payment \\\n  -H \"Content-Type: application/json\" \\\n  -H \"User-Agent: MyShop/1.0 (+https://myshop.example)\" \\\n  -H \"project: YOUR_PROJECT_UUID\" \\\n  -H \"sign: YOUR_HMAC_SIGNATURE\" \\\n  -d '{\"amount\":\"100.00\",\"currency\":\"USD\",\"order_id\":\"ORDER-123\",\"description\":\"#client1\"}'\n```\n\n#### php\n\n```php\n<?php\nfunction apiSign(string $body, string $apiKey): string {\n    return hash_hmac('sha256', base64_encode($body), $apiKey);\n}\n\n$project = 'YOUR_PROJECT_UUID';\n$apiKey  = 'YOUR_API_KEY';\n\n$data = [\n    'amount'   => '100.00',\n    'currency' => 'USD',\n    'order_id' => 'ORDER-123',\n    'description' => '#client1',\n];\n\n$body = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);\n$sign = apiSign($body, $apiKey);\n\n$ch = curl_init('https://api.2328.io/api/v1/payment');\ncurl_setopt_array($ch, [\n    CURLOPT_RETURNTRANSFER => true,\n    CURLOPT_POST => true,\n    CURLOPT_POSTFIELDS => $body,\n    CURLOPT_HTTPHEADER => [\n        'Content-Type: application/json',\n        'User-Agent: MyShop/1.0 (+https://myshop.example)',\n        \"project: $project\",\n        \"sign: $sign\",\n    ],\n]);\n\n$response = json_decode(curl_exec($ch), true);\n```\n\n#### js\n\n```js\nimport { createHmac } from \"crypto\";\n\nfunction apiSign(body, apiKey) {\n  const base64 = Buffer.from(body, \"utf8\").toString(\"base64\");\n  return createHmac(\"sha256\", apiKey).update(base64).digest(\"hex\");\n}\n\nconst data = {\n  amount: \"100.00\",\n  currency: \"USD\",\n  order_id: \"ORDER-123\",\n  description: \"#client1\",\n};\n\nconst body = JSON.stringify(data);\nconst sign = apiSign(body, process.env.API_KEY);\n\nconst res = await fetch(\"https://api.2328.io/api/v1/payment\", {\n  method: \"POST\",\n  headers: {\n    \"Content-Type\": \"application/json\",\n    \"User-Agent\": \"MyShop/1.0 (+https://myshop.example)\",\n    project: process.env.PROJECT_UUID,\n    sign,\n  },\n  body,\n});\n\nconst json = await res.json();\n```\n\n#### ts\n\n```ts\nimport { createHmac } from \"crypto\";\n\nfunction apiSign(body: string, apiKey: string): string {\n  const base64 = Buffer.from(body, \"utf8\").toString(\"base64\");\n  return createHmac(\"sha256\", apiKey).update(base64).digest(\"hex\");\n}\n\ntype CreatePaymentBody = {\n  amount: string;\n  currency: string;\n  order_id: string;\n  description?: string | null;\n};\n\ntype CreatePaymentResponse = { state: number; result: unknown };\n\nconst data: CreatePaymentBody = {\n  amount: \"100.00\",\n  currency: \"USD\",\n  order_id: \"ORDER-123\",\n  description: \"#client1\",\n};\n\nconst body = JSON.stringify(data);\nconst sign = apiSign(body, process.env.API_KEY!);\n\nconst res = await fetch(\"https://api.2328.io/api/v1/payment\", {\n  method: \"POST\",\n  headers: {\n    \"Content-Type\": \"application/json\",\n    \"User-Agent\": \"MyShop/1.0 (+https://myshop.example)\",\n    project: process.env.PROJECT_UUID!,\n    sign,\n  },\n  body,\n});\n\nconst json = (await res.json()) as CreatePaymentResponse;\n```\n\n#### python\n\n```python\nimport json\nimport hmac\nimport hashlib\nimport base64\nimport httpx\n\ndef api_sign(body: str, api_key: str) -> str:\n    b64 = base64.b64encode(body.encode(\"utf-8\")).decode()\n    return hmac.new(api_key.encode(), b64.encode(), hashlib.sha256).hexdigest()\n\ndata = {\n    \"amount\": \"100.00\",\n    \"currency\": \"USD\",\n    \"order_id\": \"ORDER-123\",\n    \"description\": \"#client1\",\n}\n\nbody = json.dumps(data, separators=(\",\", \":\"), ensure_ascii=False)\nsign = api_sign(body, API_KEY)\n\nr = httpx.post(\n    \"https://api.2328.io/api/v1/payment\",\n    headers={\n        \"Content-Type\": \"application/json\",\n        \"User-Agent\": \"MyShop/1.0 (+https://myshop.example)\",\n        \"project\": PROJECT_UUID,\n        \"sign\": sign,\n    },\n    content=body.encode(\"utf-8\"),\n)\nresponse = r.json()\n```\n\n#### go\n\n```go\npackage main\n\nimport (\n    \"bytes\"\n    \"crypto/hmac\"\n    \"crypto/sha256\"\n    \"encoding/base64\"\n    \"encoding/hex\"\n    \"encoding/json\"\n    \"net/http\"\n)\n\nfunc ApiSign(body []byte, apiKey string) string {\n    b64 := base64.StdEncoding.EncodeToString(body)\n    h := hmac.New(sha256.New, []byte(apiKey))\n    h.Write([]byte(b64))\n    return hex.EncodeToString(h.Sum(nil))\n}\n\nfunc marshalCanonical(v any) ([]byte, error) {\n    var buf bytes.Buffer\n    enc := json.NewEncoder(&buf)\n    enc.SetEscapeHTML(false)\n    if err := enc.Encode(v); err != nil {\n        return nil, err\n    }\n    return bytes.TrimRight(buf.Bytes(), \"\\n\"), nil\n}\n\nfunc main() {\n    data := struct {\n        Amount   string `json:\"amount\"`\n        Currency string `json:\"currency\"`\n        OrderID  string `json:\"order_id\"`\n        Description string `json:\"description\"`\n    }{\n        Amount:   \"100.00\",\n        Currency: \"USD\",\n        OrderID:  \"ORDER-123\",\n        Description: \"#client1\",\n    }\n\n    body, err := marshalCanonical(data)\n    if err != nil {\n        panic(err)\n    }\n    sign := ApiSign(body, apiKey)\n\n    req, _ := http.NewRequest(\"POST\",\n        \"https://api.2328.io/api/v1/payment\",\n        bytes.NewReader(body))\n    req.Header.Set(\"Content-Type\", \"application/json\")\n    req.Header.Set(\"User-Agent\", \"MyShop/1.0 (+https://myshop.example)\")\n    req.Header.Set(\"project\", projectUUID)\n    req.Header.Set(\"sign\", sign)\n\n    resp, err := http.DefaultClient.Do(req)\n    if err != nil {\n        panic(err)\n    }\n    defer resp.Body.Close()\n}\n```\n\n> **DANGER:** **Jangan pernah mengekspos API key Anda di kode sisi klien.** Tandatangani permintaan di backend Anda. API key yang bocor memberi siapa pun akses penuh ke akun merchant Anda.\n\n## Memverifikasi tanda tangan webhook\n\nSaat 2328.io mengirim webhook kepada Anda, algoritma yang sama berjalan secara terbalik:\n\n1. Tarik field `sign` dari payload.\n2. Encode field yang tersisa ke JSON (kompak, tanpa spasi).\n3. Encode string tersebut ke Base64.\n4. Hitung `HMAC-SHA256` dengan key yang sesuai.\n5. Bandingkan dengan `sign` yang diterima menggunakan perbandingan **constant-time** (`hash_equals`, `crypto.timingSafeEqual`, `hmac.compare_digest`, `subtle.ConstantTimeCompare`, `OpenSSL.fixed_length_secure_compare`).\n\nKey penandatanganan tergantung pada sumber webhook:\n\n| Webhook | Key untuk verifikasi |\n|---------|---------------------|\n| Webhook pembayaran / dompet statis (`/v1/payment`, `/v1/static-wallet`) | **API key** |\n| Webhook penarikan (`/v1/payout`) | **Payout API key** |\n\n> **WARNING:** **Kesalahan umum verifikasi.** Encoder JSON Anda harus menghasilkan **byte yang persis sama** dengan yang dihasilkan pengirim — jika tidak, Base64 akan berbeda dan tanda tangan tidak akan cocok.\n> \n> - **Go**: gunakan `json.NewEncoder` dengan `SetEscapeHTML(false)`. `json.Marshal` default melakukan escape `<`, `>`, `&` menjadi `<` dan merusak tanda tangan.\n> - **Python**: berikan `ensure_ascii=False` ke `json.dumps`. Tanpa itu, karakter non-ASCII (Sirilik, Tionghoa, …) di-escape menjadi `\\uXXXX`.\n> - **JSON ringkas**: tanpa spasi antar field (`separators=(\",\", \":\")` di Python).\n> - **Urutan field** (Go): `map[string]any` biasa mengacak kunci saat di-encode ulang. Gunakan `json.RawMessage`, struct yang berurutan, atau hapus `sign` dari byte mentah.\n> \n> Jika verifikasi terus gagal, jalankan `apiSign` pada payload Anda sendiri — hasilnya harus berupa string heksadesimal yang sama dengan `sign` yang diterima.\n\n> **INFO:** **Tanda tangan yang valid tidak mencegah replay.** Tanda tangan hanya membuktikan bahwa webhook berasal dari 2328.io — bukan menghentikan penyerang untuk mengirim ulang webhook yang *telah ditangkap* belakangan. Selalu periksa idempotensi berdasarkan `uuid` (atau `txid` untuk dompet statis) sebelum mengkreditkan dana. Tolak dengan HTTP `401` jika tanda tangan hilang atau salah.\n\nContoh kode lengkap ada di **[Webhook Notifications](/api/webhooks#verifying-the-signature)**. Penanganan retry dan aturan idempotensi ada di [Praktik terbaik](/api/webhooks#best-practices)."
+  },
+  {
+    "slug": "references",
+    "locale": "id",
+    "title": "References",
+    "description": "Kode jaringan, pemetaan mata uang–jaringan, dan nilai status pembayaran yang digunakan di seluruh API 2328.io.",
+    "headings": [
+      {
+        "level": 2,
+        "text": "Kode jaringan",
+        "slug": "network-codes"
+      },
+      {
+        "level": 2,
+        "text": "Pemetaan mata uang–jaringan",
+        "slug": "currency-network-mapping"
+      },
+      {
+        "level": 2,
+        "text": "Status pembayaran",
+        "slug": "payment-statuses"
+      },
+      {
+        "level": 3,
+        "text": "Kebijakan penanganan status",
+        "slug": "status-handling-policy"
+      },
+      {
+        "level": 2,
+        "text": "Status penarikan",
+        "slug": "payout-statuses"
+      },
+      {
+        "level": 2,
+        "text": "Tipe error penarikan",
+        "slug": "payout-error-types"
+      },
+      {
+        "level": 2,
+        "text": "Progres konfirmasi",
+        "slug": "confirmation-progress"
+      }
+    ],
+    "markdown": "Halaman ini mendaftarkan semua nilai referensi yang digunakan di seluruh permintaan dan respon API.\n\n## Kode jaringan\n\nKode-kode ini digunakan di mana pun field `network` hadir:\n\n| Kode | Jaringan |\n|------|---------|\n| `TRX-TRC20` | Tron TRC-20 |\n| `BSC-BEP20` | BNB Smart Chain |\n| `ETH-ERC20` | Ethereum (ERC-20) |\n| `BASE` | Base |\n| `AVAX-C` | Avalanche C-Chain |\n| `POL-MATIC` | Polygon (Matic) |\n| `TON` | TON |\n| `BTC` | Bitcoin |\n| `LTC` | Litecoin |\n| `DASH` | Dash |\n| `SOL` | Solana |\n| `DOGE` | Dogecoin |\n| `ZEC` | Zcash |\n| `XRP` | XRP Ledger |\n| `XMR` | Monero |\n\n## Pemetaan mata uang–jaringan\n\nSetiap mata uang hanya tersedia pada subset jaringan. Gunakan tabel ini untuk memilih kombinasi yang valid:\n\n| Mata uang | Jaringan yang diizinkan |\n|----------|-----------------|\n| `USDT` | TRX-TRC20, BSC-BEP20, ETH-ERC20, BASE, AVAX-C, POL-MATIC, TON, SOL |\n| `USDC` | BSC-BEP20, ETH-ERC20, BASE, AVAX-C, POL-MATIC, SOL |\n| `BTC` | BTC |\n| `ETH` | ETH-ERC20, BASE |\n| `BNB` | BSC-BEP20 |\n| `TRX` | TRX-TRC20 |\n| `LTC` | LTC |\n| `DASH` | DASH |\n| `GRAM` | TON |\n| `AVAX` | AVAX-C |\n| `POL` | POL-MATIC |\n| `SOL` | SOL |\n| `DOGE` | DOGE |\n| `ZEC` | ZEC |\n| `XRP` | XRP |\n| `XMR` | XMR |\n\n`GRAM` adalah kode aset kanonik untuk mata uang asli TON. API pembayaran, dompet-statis, dan pembuatan pembayaran saat ini menerima input `TON` lama dan menormalkannya ke `GRAM`; integrasi harus menyimpan dan menangani nilai kanonik yang dikembalikan oleh API. Aset asli Polygon adalah `POL`, sedangkan kode jaringannya adalah `POL-MATIC`. Jangan pernah mengirim `MATIC` sebagai kode jaringan.\n\nArah yang diaktifkan adalah konfigurasi operasional dan dapat berubah secara independen dari katalog ini. Tanyakan `/v1/directions` sebelum menampilkan pilihan; anggap tabel ini sebagai peta kode yang valid, bukan sebagai jaminan bahwa setiap pasangan saat ini diaktifkan.\n\n## Status pembayaran\n\nField `payment_status` pada pembayaran dan filter `/v1/payment/list` mengambil nilai berikut:\n\n| Status | Deskripsi |\n|--------|-------------|\n| `pending` | Dibuat, menunggu inisialisasi |\n| `check` | Menunggu pembayaran dari pelanggan |\n| `awaiting_confirmation` | Transaksi pembayar terlihat di jaringan dan menunggu konfirmasi |\n| `paid` | Berhasil dibayar |\n| `underpaid_check` | Kurang bayar (dapat di top-up) |\n| `underpaid` | Kurang bayar |\n| `overpaid` | Lebih bayar (dikreditkan) |\n| `cancel` | Dibatalkan / kedaluwarsa |\n| `aml_lock` | Transaksi diblokir karena AML |\n\n> **INFO:** Saat mendengarkan pembayaran sukses, Anda harus memperlakukan `paid` dan `overpaid` sebagai status sukses dan kreditkan pesanan pelanggan.\n\n### Kebijakan penanganan status\n\n| Status | Memenuhi pesanan? | Terus menunggu? | Tindakan operasional |\n|--------|----------------|-------------------|--------------------|\n| `pending` / `check` | Tidak | Ya, sampai kadaluarsa | Tampilkan status tertunda dan rekonsiliasi secara normal. |\n| `awaiting_confirmation` | Tidak | Ya, sampai terkonfirmasi | Tampilkan status menunggu konfirmasi dengan `confirmations`; `txid` sudah diketahui. |\n| `underpaid_check` | Tidak secara default | Ya, top-up bisa datang | Simpan setiap txid secara idempotent dan tunjukkan alur kerja pembayaran tersisa. |\n| `paid` | Ya, sekali | Tidak | Penuhi secara atomik dari event yang diverifikasi. |\n| `overpaid` | Ya, sekali | Tidak | Penuhi dan pertahankan jumlah berlebih/aktual untuk kebijakan pedagang. |\n| `underpaid` | Spesifik produk | Tidak | Terapkan kebijakan pembayaran sebagian/ulasan manual secara eksplisit. |\n| `cancel` | Tidak | Tidak | Tandai kadaluarsa/dibatalkan, tetapi eskalasikan setiap bukti on-chain yang muncul kemudian. |\n| `aml_lock` | Tidak | Tidak ada pemenuhan otomatis | Ulasan kepatuhan/dukungan; jangan lepaskan nilai secara otomatis. |\n\nStatus menggambarkan pandangan platform terhadap pembayaran. Mereka tidak menggantikan status pemenuhan lokal Anda. Simpan keduanya agar pesanan yang dikembalikan dana, ditinjau secara manual, atau sudah dipenuhi tidak rusak oleh webhook yang lebih lama.\n\nFilter permintaan `/v1/payment/list` saat ini menerima `pending`, `check`, `awaiting_confirmation`, `paid`, `underpaid_check`, `underpaid`, `overpaid`, dan `cancel`. Filter ini tidak menerima `aml_lock` meskipun pembayaran yang dikunci AML dapat dikembalikan melalui titik akhir pembayaran lainnya.\n\n## Status penarikan\n\nField `status` pada `/v1/payout` dan `/v1/payout/status/{uuid}` mengambil salah satu dari:\n\n| Status | Deskripsi |\n|--------|-------------|\n| `pending` | Dibuat, menunggu pemrosesan |\n| `awaiting_confirmation` | Disiarkan ke jaringan, menunggu konfirmasi — `txid` sudah terisi |\n| `completed` | Selesai dengan sukses — `txid` telah ditetapkan |\n| `failed` | Kesalahan pengiriman — lihat `error_type` |\n| `cancelled` | Dibatalkan |\n\n## Tipe error penarikan\n\nSaat penarikan memiliki `status = failed`, field `error_type` menjelaskan alasannya:\n\n| Kode | Deskripsi |\n|------|-------------|\n| `aml_risk` | Penarikan diblokir oleh pemeriksaan risiko AML (alamat penerima ditandai berisiko tinggi) |\n\n## Progres konfirmasi\n\nSelama transaksi sudah berada di jaringan tetapi belum final, informasi pembayaran, status payout, dan kedua jenis webhook membawa objek `confirmations`:\n\n```json\n\"confirmations\": {\n  \"current\": 3,\n  \"required\": 20\n}\n```\n\n| Field | Tipe | Deskripsi |\n|-------|------|-------------|\n| `current` | int | Jumlah konfirmasi yang terhitung saat payload dibentuk |\n| `required` | int | Jumlah konfirmasi yang dibutuhkan jaringan ini sebelum dana dianggap final |\n\nObjek ini tidak disertakan selama hash transaksi belum diketahui, dan nilai `required` bergantung pada jaringan — baca dari payload alih-alih menuliskannya secara hardcode.\n\n> **WARNING:** `confirmations` adalah informasi progres untuk antarmuka Anda. Penyelesaian hanya ditandai oleh status — `paid` / `overpaid` untuk pembayaran dan `completed` untuk payout — bukan oleh kondisi `current >= required`."
+  },
+  {
+    "slug": "webhooks",
+    "locale": "id",
+    "title": "Notifikasi Webhook",
+    "description": "Terima pembaruan status pembayaran dan penarikan secara real-time melalui webhook yang ditandatangani HMAC.",
+    "headings": [
+      {
+        "level": 2,
+        "text": "Format permintaan",
+        "slug": "request-format"
+      },
+      {
+        "level": 2,
+        "text": "Payload",
+        "slug": "payload"
+      },
+      {
+        "level": 3,
+        "text": "Pembayaran sukses",
+        "slug": "successful-payment"
+      },
+      {
+        "level": 3,
+        "text": "Menunggu konfirmasi",
+        "slug": "awaiting-confirmation"
+      },
+      {
+        "level": 3,
+        "text": "Pembayaran dibatalkan / gagal",
+        "slug": "cancelled-failed-payment"
+      },
+      {
+        "level": 3,
+        "text": "Referensi field",
+        "slug": "field-reference"
+      },
+      {
+        "level": 2,
+        "text": "Memverifikasi tanda tangan",
+        "slug": "verifying-the-signature"
+      },
+      {
+        "level": 2,
+        "text": "Webhook penarikan",
+        "slug": "payout-webhooks"
+      },
+      {
+        "level": 3,
+        "text": "Payload",
+        "slug": "payload-payout"
+      },
+      {
+        "level": 3,
+        "text": "Referensi field",
+        "slug": "field-reference-payout"
+      },
+      {
+        "level": 2,
+        "text": "Praktik terbaik",
+        "slug": "best-practices"
+      },
+      {
+        "level": 2,
+        "text": "Kontrak pengiriman dan pemrosesan",
+        "slug": "delivery-and-processing-contract"
+      },
+      {
+        "level": 3,
+        "text": "Kunci idempoten yang direkomendasikan",
+        "slug": "recommended-idempotency-keys"
+      },
+      {
+        "level": 2,
+        "text": "Pemesan dan rekonsiliasi",
+        "slug": "ordering-and-reconciliation"
+      },
+      {
+        "level": 2,
+        "text": "Keamanan endpoint webhook",
+        "slug": "webhook-endpoint-security"
+      }
+    ],
+    "markdown": "Sistem 2328.io mengirim webhook ke `url_callback` Anda setiap kali status pembayaran berubah. Ini adalah cara yang direkomendasikan untuk mendapatkan notifikasi tentang pembayaran sukses.\n\n## Format permintaan\n\n- **Method:** `POST`\n- **Content-Type:** `application/json`\n- **Tanda tangan:** field `sign` di body permintaan\n\n## Payload\n\nWebhook pembayaran mengikuti respons `/v1/payment/info` tanpa `description`, serta menyertakan `tx_explorer_url` dan bidang verifikasi `sign`. Webhook dompet statis dan penarikan juga tidak menyertakan `description`.\n\n### Pembayaran sukses\n\n```json\n{\n  \"uuid\": \"db17d490-15b6-47b9-9015-91d1d8b119f2\",\n  \"order_id\": \"ORDER-12345\",\n  \"amount\": \"180.00000000\",\n  \"currency\": \"RUB\",\n  \"url\": \"https://go.2328.io/db17d490-15b6-47b9-9015-91d1d8b119f2\",\n  \"expires_at\": \"2026-05-09T16:56:58+03:00\",\n  \"created_at\": \"2026-05-09T15:56:58+03:00\",\n  \"payer_currency\": \"TON\",\n  \"payer_amount\": \"0.95256917\",\n  \"network\": \"TON\",\n  \"address\": \"UQA0RevhkCQx-EltyNgPPeG8dqtnCz7ZslOzMdNQlLxVaNBb\",\n  \"payment_status\": \"paid\",\n  \"txid\": \"41c2a327323480af8e705d05deb09c238a41779928832abef4bb77c862357b11\",\n  \"tx_explorer_url\": \"https://tonviewer.com/transaction/41c2a327323480af8e705d05deb09c238a41779928832abef4bb77c862357b11\",\n  \"payment_amount\": \"0.95256917\",\n  \"merchant_amount\": \"0.949711462490000000\",\n  \"confirmations\": {\n    \"current\": 20,\n    \"required\": 20\n  },\n  \"amount_usd\": \"2.41324380\",\n  \"exchange_rate\": \"0.01340691\",\n  \"sign\": \"6f8c15b6e53b506d5bfa38ed3fb3b50697af73434262153c02e412541372f04d\"\n}\n```\n\n### Menunggu konfirmasi\n\nDikirim satu kali, segera setelah transaksi pembayar terlihat di jaringan. Pembayaran belum diselesaikan: `txid` sudah diketahui, sementara `payment_amount` dan `merchant_amount` masih `null`.\n\n```json\n{\n  \"uuid\": \"7f6c1b6f-1c1a-4f2b-9a44-2a2f0d4a5b31\",\n  \"order_id\": \"ORDER-12345\",\n  \"amount\": \"2500.00000000\",\n  \"currency\": \"RUB\",\n  \"url\": \"https://go.2328.io/7f6c1b6f-1c1a-4f2b-9a44-2a2f0d4a5b31\",\n  \"expires_at\": \"2026-05-09T16:56:58+03:00\",\n  \"created_at\": \"2026-05-09T15:56:58+03:00\",\n  \"payer_currency\": \"USDT\",\n  \"payer_amount\": \"33.51727500\",\n  \"network\": \"TRX-TRC20\",\n  \"address\": \"TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t\",\n  \"payment_status\": \"awaiting_confirmation\",\n  \"txid\": \"9242e533703704ef3eaba840f70b4a26333e72c943377ee375fea17badb53def\",\n  \"payment_amount\": null,\n  \"merchant_amount\": null,\n  \"confirmations\": {\n    \"current\": 3,\n    \"required\": 20\n  },\n  \"amount_usd\": \"33.51727500\",\n  \"exchange_rate\": \"0.01340691\",\n  \"sign\": \"0b1e5f9c7a3d2148c6e0b4f7d9a5c3e18f42b6d0a7c9e5314b8f2760d1a3c9e4\"\n}\n```\n\nInvoice berstatus `underpaid_check` tetap mempertahankan status tersebut dan tetap menerima webhook ini saat transaksi pelunasan muncul di jaringan.\n\n### Pembayaran dibatalkan / gagal\n\nKetika pembayaran dibatalkan atau kedaluwarsa tanpa transaksi di jaringan, `txid`, `payment_amount`, dan `merchant_amount` bernilai `null`:\n\n```json\n{\n  \"uuid\": \"48edaf2d-2c49-4638-8f86-88636f661c1f\",\n  \"order_id\": \"ORDER-12345\",\n  \"amount\": \"2800.00000000\",\n  \"currency\": \"RUB\",\n  \"url\": \"https://go.2328.io/48edaf2d-2c49-4638-8f86-88636f661c1f\",\n  \"expires_at\": \"2026-05-09T06:19:04+03:00\",\n  \"created_at\": \"2026-05-09T05:19:04+03:00\",\n  \"payer_currency\": \"ETH\",\n  \"payer_amount\": \"0.01620968\",\n  \"network\": \"ETH-ERC20\",\n  \"address\": \"0x37c20d6d96d130Bc5B33D832e43b8e16aACe0c59\",\n  \"payment_status\": \"cancel\",\n  \"txid\": null,\n  \"tx_explorer_url\": null,\n  \"payment_amount\": null,\n  \"merchant_amount\": null,\n  \"amount_usd\": \"37.53934800\",\n  \"exchange_rate\": \"0.01340691\",\n  \"sign\": \"40ce68ad9691ad54e684329d75ab5adaf5b01409a2d18d3e0110b8c1be605342\"\n}\n```\n\n### Referensi field\n\n| Field | Tipe | Deskripsi |\n|-------|------|-------------|\n| `uuid` | string | UUID pembayaran |\n| `order_id` | string | ID pesanan Anda |\n| `amount` | decimal (8 dp) | Jumlah fiat dalam `currency` |\n| `currency` | string | Mata uang fiat yang diminta merchant |\n| `url` | string | URL checkout terhosting |\n| `expires_at` | string (ISO 8601) | Saat sesi pembayaran kedaluwarsa |\n| `created_at` | string (ISO 8601) | Saat sesi pembayaran dibuat |\n| `payer_currency` | string | Kripto yang dibayarkan oleh pembayar |\n| `payer_amount` | decimal (8 dp) | Jumlah kripto yang diharapkan |\n| `network` | string | Jaringan blockchain |\n| `address` | string | Alamat deposit |\n| `payment_status` | string | Salah satu dari: `pending`, `check`, `awaiting_confirmation`, `paid`, `underpaid_check`, `underpaid`, `overpaid`, `cancel`, `aml_lock` (lihat [References](/api/references)) |\n| `txid` | string \\| null | Hash transaksi di blockchain; muncul begitu transaksi pembayar terlihat di jaringan |\n| `payment_amount` | decimal \\| null | Jumlah aktual yang dibayar, hadir hanya setelah pembayaran |\n| `merchant_amount` | decimal (18 dp) \\| null | Jumlah yang dikreditkan ke merchant setelah biaya |\n| `tx_explorer_url` | string \\| null | URL transaksi di penjelajah blockchain. Bernilai `null` jika `txid` tidak ada atau transfer merupakan P2P internal. |\n| `confirmations` | object (optional) | Progres konfirmasi: `current` adalah jumlah yang teramati dan `required` jumlah yang diperlukan. Dihilangkan jika tidak tersedia. |\n| `amount_usd` | decimal (8 dp) | Jumlah dalam USD pada saat pembuatan |\n| `exchange_rate` | decimal | Nilai tukar Kripto / fiat yang digunakan |\n| `sign` | string (hex) | Tanda tangan HMAC-SHA256 dari payload |\n\n## Memverifikasi tanda tangan\n\nUntuk memverifikasi tanda tangan webhook:\n\n1. Ekstrak field `sign` dari payload\n2. Hapus field `sign` dari objek\n3. Encode field yang tersisa sebagai JSON\n4. Encode JSON tersebut ke Base64\n5. Hitung HMAC-SHA256 dari string Base64 menggunakan API_KEY Anda\n6. Bandingkan tanda tangan yang dihitung dengan nilai `sign` menggunakan perbandingan constant-time\n\n#### php\n\n```php\n<?php\nfunction verifyWebhookSign(array $data, string $apiKey): bool {\n    $receivedSign = $data['sign'] ?? '';\n    unset($data['sign']);\n\n    $json = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);\n    $base64 = base64_encode($json);\n    $calculated = hash_hmac('sha256', $base64, $apiKey);\n\n    return hash_equals($calculated, $receivedSign);\n}\n\n$apiKey = 'YOUR_API_KEY';\n$payload = json_decode(file_get_contents('php://input'), true);\n\nif (!verifyWebhookSign($payload, $apiKey)) {\n    http_response_code(401);\n    exit;\n}\n\nswitch ($payload['payment_status']) {\n    case 'paid':\n    case 'overpaid':\n        // Credit the order — check idempotency by order_id first\n        break;\n    case 'underpaid_check':\n    case 'underpaid':\n    case 'cancel':\n        break;\n}\n\nhttp_response_code(200);\n```\n\n#### js\n\n```js\nimport crypto from \"crypto\";\nimport express from \"express\";\n\nconst app = express();\napp.use(express.json());\n\nfunction verifyWebhookSign(payload, apiKey) {\n  const { sign, ...rest } = payload;\n  const json = JSON.stringify(rest);\n  const base64 = Buffer.from(json).toString(\"base64\");\n  const calculated = crypto\n    .createHmac(\"sha256\", apiKey)\n    .update(base64)\n    .digest(\"hex\");\n  return crypto.timingSafeEqual(\n    Buffer.from(calculated),\n    Buffer.from(sign || \"\"),\n  );\n}\n\napp.post(\"/webhook\", (req, res) => {\n  if (!verifyWebhookSign(req.body, process.env.API_KEY)) {\n    return res.sendStatus(401);\n  }\n\n  const { order_id, payment_status, txid } = req.body;\n\n  if (payment_status === \"paid\" || payment_status === \"overpaid\") {\n    // Credit the order — check idempotency by order_id first\n  }\n\n  res.sendStatus(200);\n});\n```\n\n#### python\n\n```python\nimport json\nimport hmac\nimport hashlib\nimport base64\nfrom fastapi import FastAPI, Request, HTTPException\n\napp = FastAPI()\nAPI_KEY = \"YOUR_API_KEY\"\n\ndef verify_webhook_sign(payload: dict, api_key: str) -> bool:\n    received = payload.pop(\"sign\", \"\")\n    body = json.dumps(payload, separators=(\",\", \":\"), ensure_ascii=False)\n    b64 = base64.b64encode(body.encode(\"utf-8\")).decode()\n    calculated = hmac.new(api_key.encode(), b64.encode(), hashlib.sha256).hexdigest()\n    return hmac.compare_digest(calculated, received)\n\n@app.post(\"/webhook\")\nasync def webhook(request: Request):\n    payload = await request.json()\n    if not verify_webhook_sign(payload, API_KEY):\n        raise HTTPException(401)\n\n    if payload[\"payment_status\"] in (\"paid\", \"overpaid\"):\n        # Credit the order — check idempotency by order_id first\n        pass\n\n    return {\"ok\": True}\n```\n\n#### go\n\n```go\npackage main\n\nimport (\n    \"bytes\"\n    \"crypto/hmac\"\n    \"crypto/sha256\"\n    \"encoding/base64\"\n    \"encoding/hex\"\n    \"encoding/json\"\n    \"io\"\n    \"net/http\"\n)\n\nfunc verifyWebhookSign(body []byte, apiKey string) (map[string]any, bool) {\n    var payload map[string]any\n    if err := json.Unmarshal(body, &payload); err != nil {\n        return nil, false\n    }\n    received, _ := payload[\"sign\"].(string)\n    delete(payload, \"sign\")\n\n    var buf bytes.Buffer\n    enc := json.NewEncoder(&buf)\n    enc.SetEscapeHTML(false)\n    enc.Encode(payload)\n    reencoded := bytes.TrimRight(buf.Bytes(), \"\\n\")\n\n    b64 := base64.StdEncoding.EncodeToString(reencoded)\n    h := hmac.New(sha256.New, []byte(apiKey))\n    h.Write([]byte(b64))\n    calculated := hex.EncodeToString(h.Sum(nil))\n\n    return payload, hmac.Equal([]byte(calculated), []byte(received))\n}\n\nfunc webhookHandler(w http.ResponseWriter, r *http.Request) {\n    body, _ := io.ReadAll(r.Body)\n    payload, ok := verifyWebhookSign(body, apiKey)\n    if !ok {\n        http.Error(w, \"invalid signature\", http.StatusUnauthorized)\n        return\n    }\n\n    status, _ := payload[\"payment_status\"].(string)\n    if status == \"paid\" || status == \"overpaid\" {\n        // Credit the order — check idempotency first\n    }\n    w.WriteHeader(http.StatusOK)\n}\n```\n\n#### ruby\n\n```ruby\nrequire \"json\"\nrequire \"openssl\"\nrequire \"base64\"\nrequire \"sinatra\"\n\nAPI_KEY = \"YOUR_API_KEY\"\n\ndef verify_webhook_sign(payload, api_key)\n  received = payload.delete(\"sign\") || \"\"\n  body = payload.to_json\n  b64 = Base64.strict_encode64(body)\n  calculated = OpenSSL::HMAC.hexdigest(\"SHA256\", api_key, b64)\n  OpenSSL.fixed_length_secure_compare(calculated, received)\nend\n\npost \"/webhook\" do\n  payload = JSON.parse(request.body.read)\n  halt 401 unless verify_webhook_sign(payload, API_KEY)\n\n  if %w[paid overpaid].include?(payload[\"payment_status\"])\n    # Credit the order — check idempotency by order_id first\n  end\n\n  status 200\nend\n```\n\n> **DANGER:** **Selalu verifikasi tanda tangan** sebelum mengkreditkan dana apa pun ke pengguna. Webhook yang tidak ditandatangani atau ditandatangani secara tidak benar dapat menjadi permintaan palsu.\n\n## Webhook penarikan\n\nSaat `status` sebuah penarikan berubah, sistem mengirim webhook `POST` ke URL `url_callback` yang diteruskan saat penarikan dibuat. Jika `url_callback` tidak disediakan, tidak ada webhook yang dikirim untuk penarikan tersebut.\n\nPayout mengirim webhook saat transaksi disiarkan ke jaringan (`status: awaiting_confirmation`, `txid` terisi) dan sekali lagi saat berubah menjadi `completed` atau `failed`.\n\n> **WARNING:** Webhook penarikan harus diverifikasi dengan **Payout API key** Anda — bukan API key biasa. Algoritma penandatanganan identik dengan webhook pembayaran (hapus `sign`, encode JSON, base64, HMAC-SHA256), hanya key yang berbeda.\n\n### Payload\n\n```json\n{\n  \"uuid\": \"019dff1f-0dbd-7277-8d45-271e7775388f\",\n  \"order_id\": \"4dfdcc84402b1185b71cbe399321533e\",\n  \"status\": \"completed\",\n  \"currency\": \"TRX\",\n  \"network\": \"TRX-TRC20\",\n  \"amount\": \"3.00\",\n  \"merchant_amount\": \"3.00\",\n  \"network_amount\": \"3.00\",\n  \"amount_usd\": \"1.04\",\n  \"to_address\": \"THauRv5tcucQRohXg8NiyGTk16DX1XQG5x\",\n  \"memo\": null,\n  \"txid\": \"9242e533703704ef3eaba840f70b4a26333e72c943377ee375fea17badb53def\",\n  \"tx_explorer_url\": \"https://tronscan.org/#/transaction/9242e533703704ef3eaba840f70b4a26333e72c943377ee375fea17badb53def\",\n  \"block_number\": null,\n  \"error_type\": null,\n  \"created_at\": \"2026-05-07T00:08:38+03:00\",\n  \"updated_at\": \"2026-05-07T00:08:54+03:00\",\n  \"confirmations\": {\n    \"current\": 20,\n    \"required\": 20\n  },\n  \"from_currency\": \"USDT\",\n  \"debited_amount\": \"1.050735\",\n  \"debited_currency\": \"USDT\",\n  \"sign\": \"925ad7bf3d6841864101f7cc2c7e30652e70a06cdb04dbe07a0129480000ce4a\"\n}\n```\n\n### Referensi field\n\n| Field | Tipe | Deskripsi |\n|-------|------|-------------|\n| `uuid` | string | UUID penarikan |\n| `order_id` | string | ID idempotensi / referensi Anda, jika Anda menyediakannya |\n| `status` | string | `pending`, `awaiting_confirmation`, `completed`, `failed`, `cancelled` (lihat [References](/api/references)) |\n| `currency` | string | Mata uang penarikan |\n| `network` | string | Jaringan blockchain |\n| `amount` | decimal | Jumlah penarikan (dalam `currency`) |\n| `merchant_amount` | decimal | Jumlah yang dibebankan dari saldo merchant |\n| `confirmations` | object (optional) | Progres konfirmasi: `current` adalah jumlah yang teramati dan `required` jumlah yang diperlukan. Dihilangkan jika tidak tersedia. |\n| `network_amount` | decimal | Jumlah yang sebenarnya dikirim on-chain |\n| `amount_usd` | decimal | Nilai USD pada saat penarikan |\n| `to_address` | string | Alamat blockchain penerima |\n| `memo` | string \\| null | Memo / destination tag, jika digunakan |\n| `txid` | string \\| null | Hash transaksi blockchain, ditetapkan saat `completed` |\n| `tx_explorer_url` | string \\| null | URL transaksi di penjelajah blockchain. Bernilai `null` jika `txid` tidak ada atau transfer merupakan P2P internal. |\n| `block_number` | integer \\| null | Tinggi blok dari transaksi on-chain |\n| `error_type` | string \\| null | Alasan saat `status = failed` (mis. `aml_risk`, lihat [References](/api/references)) |\n| `created_at` | string (ISO 8601) | Saat penarikan dibuat |\n| `updated_at` | string (ISO 8601) | Saat status terakhir berubah |\n| `confirmations` | object | Progres konfirmasi di jaringan, `current` / `required`. Ada begitu `txid` diketahui (lihat [References](/api/references#confirmation-progress)) |\n| `from_currency` | string | Saldo sumber yang didebet untuk penarikan ketika konversi otomatis digunakan (mis. `USDT` untuk penarikan `BTC`) |\n| `debited_amount` | decimal | Jumlah yang didebit dari saldo `from_currency` |\n| `debited_currency` | string | Mata uang dari debit |\n| `sign` | string (hex) | Tanda tangan HMAC-SHA256 dari payload, ditandatangani dengan **Payout API key** |\n\n## Praktik terbaik\n\n- **Idempotensi** — Selalu periksa apakah pembayaran sudah diproses (berdasarkan `order_id` atau `uuid`). Webhook bisa tiba beberapa kali.\n- **Respon cepat** — Kembalikan HTTP 200 secepat mungkin. Pindahkan pekerjaan berat ke antrean latar belakang.\n- **Retry** — Jika sistem tidak menerima HTTP 200, webhook dikirim ulang setelah 2 menit. Maksimum 5 kali percobaan retry.\n- **Pemrosesan async** — Tangani event webhook secara asinkron untuk menghindari pemblokiran respon.\n- **Keamanan** — SELALU verifikasi tanda tangan `sign` sebelum mempercayai payload.\n\n> **WARNING:** Webhook bisa tiba dengan urutan yang tidak sesuai. Jangan asumsikan webhook pertama yang Anda terima adalah status final — selalu ambil ulang melalui `/v1/payment/info` (atau `/v1/payout/status/{uuid}`) jika Anda perlu kepastian.\n\n## Kontrak pengiriman dan pemrosesan\n\nGunakan urutan berikut di dalam endpoint webhook Anda:\n\n1. Baca isi permintaan tanpa mencatat rahasia atau tanda tangan lengkap.\n2. Identifikasi apakah itu adalah event pembayaran/dompet statis atau event pembayaran keluar sehingga Anda memilih API key yang benar.\n3. Hapus `sign`, reproduksi byte JSON yang didokumentasikan, hitung HMAC-SHA256, dan bandingkan dalam waktu konstan.\n4. Validasi pengenal yang diperlukan, string desimal, dan nilai status.\n5. Masukkan catatan inbox/idempotensi secara atomik. Jika sudah ada, kembalikan HTTP 200 tanpa mengulangi efek samping.\n6. Komit mutasi pesanan/buku besar dan antrekan email, analitik, atau notifikasi yang tidak kritis.\n7. Kembalikan HTTP 200 dengan cepat.\n\nJangan memanggil layanan pihak ketiga yang lambat saat memegang transaksi idempoten. Timeout setelah Anda melakukan komit tetapi sebelum mengembalikan dapat menyebabkan percobaan ulang; duplikat harus memperhatikan kunci inbox yang telah dikomit dan menjadi tanpa operasi.\n\n### Kunci idempoten yang direkomendasikan\n\n| Acara | Identitas utama | Catatan |\n|-------|------------------|-------|\n| Sesi pembayaran | `uuid` + bukti status/versi | Faktur yang sama dapat menghasilkan beberapa perubahan status yang sah. |\n| Isi ulang pembayaran sebagian | faktur `uuid` + `txid` | Lebih dari satu transfer bisa dimiliki oleh faktur yang sama yang kurang dibayar. |\n| Deposit dompet statis | jaringan + `txid` | `order_id` digunakan kembali oleh setiap deposit ke dompet itu. |\n| Pembayaran | pembayaran `uuid` + status | Jangan pernah membuat pembayaran kedua dari logika percobaan ulang webhook. |\n\nJika skema Anda tidak memiliki id acara, simpan hash payload yang terverifikasi sebagai bukti audit tambahan, tetapi jangan mengganti identitas bisnis di atas dengan cap waktu.\n\n## Pemesan dan rekonsiliasi\n\nPengiriman setidaknya-satu-kali dan pesan status dapat bersaing. Terapkan aturan bisnis monotonic daripada “permintaan terakhir menang”:\n\n- jangan pernah memindahkan pesanan yang telah dipenuhi kembali ke `check` karena event yang lebih lama tiba terlambat;\n- jangan pernah mengembalikan pembayaran yang sudah diselesaikan ke `awaiting_confirmation` ketika event tersebut datang terlambat;\n- izinkan `underpaid_check` menerima txid tambahan tanpa mengulang kredit sebelumnya;\n- anggap `paid` dan `overpaid` sebagai status penyelesaian yang berhasil, sambil mempertahankan jumlah yang berbeda;\n- tetap pertahankan `underpaid` sebagai hasil pembayaran parsial final kecuali API yang berwenang kemudian melaporkan status lain;\n- arahkan `aml_lock` ke peninjauan dan jangan biarkan pekerja ulang generik memenuhinya;\n- meminta info pembayaran/pencairan kapan pun transisi tidak mungkin, konteks hilang, atau secara finansial ambigu.\n\nJalankan rekonsiliasi terjadwal bahkan ketika pengiriman webhook tampak sehat. Bandingkan status terminal lokal dan jumlah yang dikreditkan dengan `/v1/payment/info`, `/v1/static-wallet/transactions`, atau `/v1/payout/status/{uuid}` dan beri peringatan pada perbedaan alih-alih menimpa riwayat pembukuan secara diam-diam.\n\n## Keamanan endpoint webhook\n\n- Mewajibkan HTTPS dan menjaga callback tetap bisa diakses publik; target callback privat/loopback ditolak saat pembuatan pembayaran.\n- Terapkan batas kecil pada body permintaan dan tipe konten JSON.\n- Batasi kecepatan sebelum pekerjaan yang mahal, tetapi berikan ruang cukup untuk lonjakan sah dan percobaan ulang.\n- Jangan pernah mengizinkan webhook hanya berdasarkan IP sumber. Daftar izin jaringan adalah pertahanan berlapis; verifikasi HMAC wajib.\n- Sunting `sign`, kunci API, alamat bila diperlukan oleh kebijakan, dan metadata pribadi dari log aplikasi.\n- Simpan baik kunci saat ini maupun kunci pengganti yang dijadwalkan secara eksplisit selama jendela rotasi terkontrol; jangan pernah menebak kunci mana yang menandatangani sebuah kejadian.\n- Kembalikan isi kesalahan umum pada tanda tangan yang tidak valid agar endpoint tidak menjadi oracle kunci atau akun."
+  },
+  {
+    "slug": "ai-integration",
+    "locale": "id",
+    "title": "Integrasi AI",
+    "description": "Integrasikan 2328.io ke dalam aplikasi Anda dalam hitungan menit menggunakan asisten AI seperti Claude, ChatGPT, Cursor, dan GitHub Copilot.",
+    "headings": [
+      {
+        "level": 2,
+        "text": "Mengapa menggunakan AI untuk integrasi",
+        "slug": "why-use-ai-to-integrate"
+      },
+      {
+        "level": 2,
+        "text": "Dokumentasi yang dapat dibaca mesin",
+        "slug": "machine-readable-docs"
+      },
+      {
+        "level": 2,
+        "text": "Dokumentasi server MCP",
+        "slug": "documentation-mcp-server"
+      },
+      {
+        "level": 3,
+        "text": "Alat MCP",
+        "slug": "mcp-tools"
+      },
+      {
+        "level": 3,
+        "text": "Sumber MCP",
+        "slug": "mcp-resources"
+      },
+      {
+        "level": 3,
+        "text": "MCP memicu",
+        "slug": "mcp-prompts"
+      },
+      {
+        "level": 3,
+        "text": "Alur kerja agen yang disarankan",
+        "slug": "recommended-agent-workflow"
+      },
+      {
+        "level": 2,
+        "text": "Mulai cepat dengan Claude atau ChatGPT",
+        "slug": "quick-start-with-claude-or-chatgpt"
+      },
+      {
+        "level": 3,
+        "text": "Langkah 1 — Sediakan dokumentasi",
+        "slug": "step-1-provide-the-docs"
+      },
+      {
+        "level": 3,
+        "text": "Langkah 2 — Jelaskan stack Anda",
+        "slug": "step-2-describe-your-stack"
+      },
+      {
+        "level": 3,
+        "text": "Langkah 3 — Tinjau dan uji",
+        "slug": "step-3-review-and-test"
+      },
+      {
+        "level": 2,
+        "text": "Integrasi IDE",
+        "slug": "ide-integrations"
+      },
+      {
+        "level": 3,
+        "text": "Cursor",
+        "slug": "cursor"
+      },
+      {
+        "level": 3,
+        "text": "GitHub Copilot",
+        "slug": "github-copilot"
+      },
+      {
+        "level": 3,
+        "text": "Windsurf / Continue / asisten lainnya",
+        "slug": "windsurf-continue-other-assistants"
+      },
+      {
+        "level": 2,
+        "text": "Claude API (Agent SDK)",
+        "slug": "claude-api-agent-sdk"
+      },
+      {
+        "level": 2,
+        "text": "Contoh prompt yang bekerja dengan baik",
+        "slug": "example-prompts-that-work-well"
+      },
+      {
+        "level": 2,
+        "text": "Praktik terbaik untuk integrasi berbantuan AI",
+        "slug": "best-practices-for-ai-assisted-integration"
+      }
+    ],
+    "markdown": "Dokumentasi 2328.io dirancang agar **ramah-LLM**. Anda dapat memberikan seluruh referensi API kepada asisten AI modern apa pun dan mendapatkan integrasi yang berfungsi dalam bahasa pilihan Anda — PHP, Node.js, Python, Go, Rust — dalam hitungan menit alih-alih jam.\n\nHalaman ini menjelaskan cara melakukannya secara efisien.\n\n## Mengapa menggunakan AI untuk integrasi\n\n- **Onboarding lebih cepat** — lewati boilerplate, langsung ke logika bisnis\n- **Penandatanganan yang benar** — AI dengan andal mereproduksi penandatanganan HMAC-SHA256 dalam bahasa apa pun\n- **Handler webhook** — buat verifikasi tanda tangan dan handler idempoten secara langsung\n- **Selalu terbaru** — `llms-full.txt` kami diregenerasi pada setiap pembaruan dokumentasi, jadi Anda selalu mendapatkan skema terkini\n\n## Dokumentasi yang dapat dibaca mesin\n\nKami menerbitkan tiga endpoint mengikuti standar [llmstxt.org](https://llmstxt.org):\n\n| Endpoint | Tujuan |\n|----------|---------|\n| [`/llms.txt`](https://2328.io/llms.txt) | Indeks pendek dari semua dokumen dengan tautan |\n| [`/llms-full.txt`](https://2328.io/llms-full.txt) | Dokumentasi lengkap sebagai file tunggal — tempel ke obrolan AI Anda |\n| [`/md/{locale}/{slug}`](https://2328.io/md/en/payments) | Halaman apa pun sebagai Markdown mentah |\n\nSetiap halaman HTML juga menampilkan `<link rel=\"alternate\" type=\"text/markdown\">` yang menunjuk ke versi Markdown-nya, jadi crawler AI menemukannya secara otomatis.\n\n## Dokumentasi server MCP\n\nAgen AI yang mendukung [Model Context Protocol](https://modelcontextprotocol.io) dapat terhubung langsung ke:\n\n```\nhttps://mcp.2328.io/doc\n```\n\nEndpoint ini bersifat publik, hanya-baca, dan tidak memerlukan kunci API pedagang. Ini hanya menyajikan pengetahuan dokumentasi; tidak dapat memeriksa saldo, membuat pembayaran, atau memindahkan dana.\n\nKonfigurasi remote-MCP umum:\n\n```json\n{\n  \"mcpServers\": {\n    \"2328-docs\": {\n      \"url\": \"https://mcp.2328.io/doc\"\n    }\n  }\n}\n```\n\nSintaks konfigurasi yang tepat bervariasi tergantung pada klien MCP. Gunakan HTTP Streamable dan arahkan klien ke URL di atas.\n\n### Alat MCP\n\n| Alat | Kapan agen harus menggunakannya |\n|------|------------------------------|\n| `list_docs` | Menemukan semua topik dokumentasi dan URI sumber daya. |\n| `search_docs` | Temukan jawaban tingkat seksi dengan kutipan yang diberi peringkat dan tautan sumber langsung. |\n| `get_doc` | Baca versi portable-Markdown lengkap dari satu halaman. |\n| `get_integration_guide` | Buat rencana terpandu untuk checkout yang dihosting, H2H, faktur kripto tepat, dompet statis, konversi otomatis, konversi manual, atau pembayaran. |\n\nSemua hasil alat menyertakan JSON terstruktur serta teks yang dapat dibaca manusia. Hasil pencarian mengembalikan item `resource_link` sehingga agen dapat mengambil hanya halaman yang mereka butuhkan daripada memuat seluruh korpus.\n\n### Sumber MCP\n\n| Sumber | Tujuan |\n|----------|---------|\n| `docs://2328/index` | Indeks layanan dan dokumen yang dapat dibaca mesin. |\n| `docs://2328/en/full` | Referensi integrasi bahasa Inggris lengkap dengan potongan kode bersama yang diperluas. |\n| `docs://2328/{locale}/{slug}` | Satu halaman yang dilokalkan; terjemahan yang hilang akan kembali ke bahasa Inggris. |\n\nTemplate sumber daya mendukung penyelesaian locale dan slug, yang memungkinkan klien yang kompatibel menemukan URI yang valid tanpa menebak-nebak.\n\n### MCP memicu\n\n- `integrate-2328` memberitahu agen untuk membaca panduan yang benar dan menghasilkan kode implementasi, pengujian, konfigurasi, dan daftar periksa go-live.\n- `review-2328-integration` meminta agen untuk meninjau kode yang ada untuk penandatanganan, ruang lingkup tenant/proyek, penanganan desimal, idempoten, pengurutan webhook, timeout ambigu, dan celah rekonsiliasi.\n\n### Alur kerja agen yang disarankan\n\n1. Gunakan `get_integration_guide` untuk pola integrasi yang dipilih.\n2. Baca setiap halaman yang terhubung dengan sumber daya MCP atau `get_doc`.\n3. Gunakan `search_docs` untuk pertanyaan spesifik framework atau kasus tepi.\n4. Lakukan pengujian tanda tangan dan webhook sebelum panggilan API.\n5. Tinjau hasil dengan `review-2328-integration`.\n6. Uji transaksi nyata kecil di lingkungan terkendali; akses dokumentasi MCP tidak membuktikan konektivitas API produksi.\n\n> **WARNING:** Dokumentasi MCP adalah sumber pengetahuan integrasi, bukan dompet MCP. Jangan pernah menempelkan kunci API, kunci pembayaran, rahasia webhook, data pribadi pelanggan, atau payload produksi ke argumen atau prompt alat.\n\n## Mulai cepat dengan Claude atau ChatGPT\n\n### Langkah 1 — Sediakan dokumentasi\n\nBuka obrolan baru dan tempel konten [`llms-full.txt`](https://2328.io/llms-full.txt) sebagai pesan pertama Anda, atau bagikan tautan saja jika modelnya bisa mengambilnya.\n\n### Langkah 2 — Jelaskan stack Anda\n\nBeri tahu asisten apa yang sedang Anda bangun:\n\n```\nI'm building a Laravel 11 application. I need to:\n1. Create a payment for an order (amount in USD, user pays in USDT TRC20)\n2. Handle the webhook and credit the user's balance\n3. Store payment records in a `payments` table\n\nUse the 2328.io API above. Include HMAC signing, webhook signature\nverification, and idempotency.\n```\n\n### Langkah 3 — Tinjau dan uji\n\nAsisten akan menghasilkan controller, kelas service, dan handler webhook. Sebelum dirilis:\n\n- Verifikasi bahwa `apiSign()` mengencode body sebagai Base64 **sebelum** HMAC-SHA256\n- Periksa bahwa handler webhook memanggil `hash_equals()` (bukan `===`) untuk membandingkan tanda tangan\n- Pastikan handler bersifat idempoten — periksa `order_id` / `txid` sebelum mengkreditkan\n- Uji dengan pembayaran nyata kecil di lingkungan dev terlebih dahulu\n\n> **WARNING:** Jangan pernah merilis kode pembayaran yang dihasilkan AI tanpa meninjau logika penandatanganan dan verifikasi webhook. Ini adalah batas keamanan kritis.\n\n## Integrasi IDE\n\n### Cursor\n\nTambahkan dokumentasi sebagai sumber dokumen kustom di pengaturan Cursor:\n\n```\nSettings → Features → Docs → Add new doc\nURL: https://2328.io/api\n```\n\nLalu di obrolan, awali pertanyaan Anda dengan `@2328.io`:\n\n```\n@2328.io generate a webhook handler in Next.js App Router\nwith signature verification and idempotent credit logic\n```\n\n### GitHub Copilot\n\nCopilot Chat dapat membaca `llms-full.txt` secara langsung:\n\n```\n#fetch https://2328.io/llms-full.txt\n\nUsing the 2328.io API docs above, implement a payout endpoint\nin Express that withdraws USDT BEP20 to a user-supplied address.\n```\n\n### Windsurf / Continue / asisten lainnya\n\nAsisten apa pun yang mendukung konteks URL atau lampiran file bekerja dengan cara yang sama — lampirkan `llms-full.txt` dan jelaskan tujuan Anda.\n\n## Claude API (Agent SDK)\n\nJika Anda membangun agen atau chatbot Anda sendiri yang perlu berinteraksi dengan 2328.io, suntikkan dokumentasi sekali ke dalam system prompt:\n\n```python\nfrom anthropic import Anthropic\nimport urllib.request\n\ndocs = urllib.request.urlopen(\n    \"https://2328.io/llms-full.txt\"\n).read().decode()\n\nclient = Anthropic()\n\nresponse = client.messages.create(\n    model=\"claude-opus-4-7\",\n    max_tokens=4096,\n    system=f\"\"\"You are an integration assistant for 2328.io.\nUse the API reference below to answer questions and generate code.\n\n<docs>\n{docs}\n</docs>\"\"\",\n    messages=[\n        {\"role\": \"user\", \"content\": \"Write a Python function that creates a USDT payment\"}\n    ],\n)\n\nprint(response.content[0].text)\n```\n\n> **INFO:** File dokumentasi lengkap berukuran ~15 KB — jauh di bawah batas konteks model modern mana pun. Anda dapat menyimpannya di sisi Anda dan menyegarkannya sekali sehari.\n\n## Contoh prompt yang bekerja dengan baik\n\nSalin ini ke Claude, ChatGPT, atau IDE AI Anda setelah membagikan `llms-full.txt`:\n\n**Integrasi backend lengkap:**\n```\nBuild a Node.js + Express service that exposes two routes:\n- POST /checkout → creates a 2328.io payment and returns the payment URL\n- POST /webhook/2328 → verifies the signature and marks the order as paid\nUse TypeScript, Zod for validation, and a simple in-memory store.\n```\n\n**Tool penarikan:**\n```\nWrite a CLI in Go that takes a currency, network, amount, and address\nand creates a payout via the 2328.io Payout API. Use a separate payout\nAPI key from env. Poll the status endpoint until the payout is completed.\n```\n\n**Dompet statis untuk deposit pengguna:**\n```\nI have a Django app where users deposit USDT TRC20 to top up their balance.\nEach user should have a permanent deposit address. Implement this using\n2328.io static wallets, including the webhook handler that credits their\nbalance when a deposit arrives.\n```\n\n## Praktik terbaik untuk integrasi berbantuan AI\n\n- **Mulai dari `llms-full.txt`** — dirancang untuk konteks LLM, tanpa boilerplate\n- **Spesifik tentang stack Anda** — framework, versi bahasa, ORM\n- **Minta tes** — AI baik dalam menghasilkan unit test untuk logika penandatanganan\n- **Periksa ulang penanganan kesalahan** — AI terkadang melewatkan jalur kegagalan\n- **Tinjau kode tanda tangan secara manual** — ini adalah satu-satunya bagian yang *harus* benar persis\n- **Segarkan secara berkala** — jika API kami berubah, ambil ulang `llms-full.txt` dan prompt ulang"
+  },
+  {
+    "slug": "payments",
+    "locale": "id",
+    "title": "Payment API",
+    "description": "Buat dan kelola sesi pembayaran kripto dengan 2328.io Payment API.",
+    "headings": [
+      {
+        "level": 2,
+        "text": "Buat pembayaran",
+        "slug": "create-payment"
+      },
+      {
+        "level": 3,
+        "text": "Parameter permintaan",
+        "slug": "request-parameters"
+      },
+      {
+        "level": 3,
+        "text": "Respon",
+        "slug": "response"
+      },
+      {
+        "level": 2,
+        "text": "Checkout yang dihosting, H2H, dan jumlah crypto yang tepat",
+        "slug": "hosted-checkout-h2h-and-exact-crypto-amounts"
+      },
+      {
+        "level": 3,
+        "text": "Checkout yang dihosting dengan pilihan pembayar",
+        "slug": "hosted-checkout-with-payer-choice"
+      },
+      {
+        "level": 3,
+        "text": "Faktur H2H alamat langsung",
+        "slug": "direct-address-h2h-invoice"
+      },
+      {
+        "level": 3,
+        "text": "Faktur untuk jumlah kripto yang tepat",
+        "slug": "invoice-for-an-exact-crypto-amount"
+      },
+      {
+        "level": 2,
+        "text": "Idempoten dan percobaan ulang",
+        "slug": "idempotency-and-retries"
+      },
+      {
+        "level": 2,
+        "text": "Kasus tepi pembayaran",
+        "slug": "payment-edge-cases"
+      },
+      {
+        "level": 2,
+        "text": "Info pembayaran",
+        "slug": "payment-info"
+      },
+      {
+        "level": 3,
+        "text": "Parameter permintaan",
+        "slug": "request-parameters-info"
+      },
+      {
+        "level": 2,
+        "text": "Daftar pembayaran",
+        "slug": "payment-list"
+      },
+      {
+        "level": 3,
+        "text": "Parameter permintaan",
+        "slug": "request-parameters-list"
+      }
+    ],
+    "markdown": "Payment API memungkinkan Anda membuat sesi pembayaran, mengarahkan pelanggan ke checkout terhosting, dan melacak status pembayaran.\n\n## Buat pembayaran\n\nMembuat sesi pembayaran dan mengembalikan URL untuk pelanggan melakukan pembayaran.\n\n### Parameter permintaan\n\n| Field | Tipe | Wajib | Deskripsi | Nilai |\n|-------|------|----------|-------------|--------|\n| `amount` | decimal | ya | Jumlah pembayaran dalam mata uang tersebut, mis. `100.00` |  |\n| `currency` | string | ya | Mata uang fiat (USD, EUR, RUB, …) atau kripto (USDT, TRX, BTC, …) | `USD`, `EUR`, `RUB`, `KZT`, `UAH`, `UZS`, `USDT`, `USDC`, `BTC`, `ETH`, `GRAM`, `SOL`, `TRX`, `BNB`, `POL`, `LTC`, `DASH`, `DOGE`, `ZEC`, `XRP`, `XMR` |\n| `order_id` | string | ya | ID pesanan Anda, mis. `ORDER-12345` (hingga 128 karakter) |  |\n| `to_currency` | string | tidak | Kripto yang sudah dipilih sebelumnya | `USDT`, `USDC`, `BTC`, `ETH`, `GRAM`, `SOL`, `TRX`, `BNB`, `POL`, `LTC`, `DASH`, `DOGE`, `ZEC`, `XRP`, `XMR` |\n| `network` | string | tidak\\* | Kode jaringan (wajib jika `to_currency` ditetapkan atau `currency` adalah kripto) | `TRX-TRC20`, `ETH-ERC20`, `BASE`, `BSC-BEP20`, `AVAX-C`, `POL-MATIC`, `TON`, `SOL`, `BTC`, `LTC`, `DASH`, `DOGE`, `ZEC`, `XRP`, `XMR` |\n| `url_return` | string | tidak | URL pengalihan setelah pembayaran, mis. `https://your-site.com/return` |  |\n| `url_success` | string | tidak | Alternatif untuk `url_return` |  |\n| `url_callback` | string | ya | URL untuk notifikasi webhook, mis. `https://your-site.com/webhook` |  |\n| `invite_code` | string | tidak | Kode referral |  |\n| `fee_split` | decimal | tidak | Bagian biaya merchant yang dibebankan ke pembayar, 0–100 (%). 0 = merchant membayar penuh, 100 = pembayar membayar penuh. Mengganti pengaturan tingkat project. **Contoh: `30`** (pembayar menanggung 30% dari biaya). |  |\n| `price_markup` | decimal | tidak | Markup atau diskon pada jumlah faktur, −99 hingga 100 (%). Mengganti pengaturan tingkat project. **Contoh: `5`** (+5%) atau `-10` (diskon 10%). |  |\n| `description` | string \\| null | tidak | Deskripsi opsional, maksimal 500 karakter; misalnya `#client1`. Deskripsi pembayaran ditampilkan kepada pembayar pada formulir pembayaran. [Deskripsi transaksi](/api/general#transaction-description). |  |\n| `ttl_seconds` | int | tidak | Masa berlaku faktur dalam detik, dari `300` (5 menit) hingga `86400` (24 jam). Setelah periode ini faktur kedaluwarsa dan tidak dapat dibayar lagi. Default: `3600` (1 jam). **Contoh: `3600`**. |  |\n\n### Respon\n\n```json\n{\n  \"state\": 0,\n  \"result\": {\n    \"uuid\": \"abc123-def456-...\",\n    \"order_id\": \"ORDER-12345\",\n    \"description\": \"#client1\",\n    \"amount\": \"100.00\",\n    \"currency\": \"USD\",\n    \"amount_usd\": \"100.00\",\n    \"exchange_rate\": null,\n    \"url\": \"https://2328.io/pay/abc123-def456-...\",\n    \"tg_deeplink\": \"https://t.me/my2328bot?start=pay_abc123-def456-...\",\n    \"expires_at\": \"2026-01-11T21:00:00Z\",\n    \"created_at\": \"2026-01-11T20:00:00Z\",\n    \"payer_currency\": \"USDT\",\n    \"payer_amount\": \"100.50\",\n    \"network\": \"TRX-TRC20\",\n    \"address\": \"TXYZabc123...\",\n    \"payment_status\": \"check\",\n    \"txid\": null,\n    \"payment_amount\": null,\n    \"qr\": \"data:image/png;base64,iVBORw0...\"\n  }\n}\n```\n\n> **INFO:** `description` — Deskripsi tersimpan atau `null`, dikembalikan oleh endpoint terautentikasi berikut. [Deskripsi transaksi](/api/general#transaction-description).\n> \n> `POST /v1/payment`; `POST /v1/payment/info`; `POST /v1/payment/list`.\n\n- Arahkan pelanggan ke `result.url` untuk menyelesaikan pembayaran.\n- `tg_deeplink` — deeplink bot Telegram untuk pembayaran melalui Telegram MiniApp.\n- `qr` — kode QR berenkode Base64 (data URI) dari alamat deposit. Hadir saat alamat sudah ditetapkan (saat `network` ditetapkan bersama dengan `to_currency`, atau saat `currency` adalah kripto); jika tidak, `null`.\n- `txid`, `payment_amount` — `null` hingga pelanggan membayar. Diisi setelah transaksi terdeteksi on-chain. Dengarkan webhook `payment_status: paid` untuk mengetahui kapan.\n- `exchange_rate` — `null` jika konversi belum berlaku (mis. nilai tukar fiat → kripto belum terkunci). Diisi setelah mata uang pembayar dipilih.\n\n> Use your project UUID and the endpoint-appropriate API key from the merchant dashboard.\n\n#### Interactive request: `POST /v1/payment`\n  - `amount` (decimal, required)\n  - `currency` (enum, required): USD,EUR,RUB,KZT,UAH,UZS,USDT,USDC,BTC,ETH,GRAM,SOL,TRX,BNB,POL,LTC,DASH,DOGE,ZEC,XRP,XMR\n  - `order_id` (string, required)\n  - `to_currency` (enum): USDT,USDC,BTC,ETH,GRAM,SOL,TRX,BNB,POL,LTC,DASH,DOGE,ZEC,XRP,XMR\n  - `network` (enum): TRX-TRC20,ETH-ERC20,BASE,BSC-BEP20,AVAX-C,POL-MATIC,TON,SOL,BTC,LTC,DASH,DOGE,ZEC,XRP,XMR\n  - `url_return` (string)\n  - `url_success` (string)\n  - `url_callback` (string, required)\n  - `invite_code` (string)\n  - `fee_split` (decimal)\n  - `price_markup` (decimal)\n  - `description` (string)\n  - `ttl_seconds` (integer)\n\n## Checkout yang dihosting, H2H, dan jumlah crypto yang tepat\n\nEndpoint yang sama mendukung tiga bentuk faktur yang berbeda. Pilih salah satunya dengan sengaja; jangan mencampur semantik jumlah mereka.\n\n### Checkout yang dihosting dengan pilihan pembayar\n\nKirim `amount`, `currency`, `order_id`, dan `url_callback`, tetapi hilangkan `to_currency` dan `network`. Respon berisi `result.url`; `address`, `qr`, dan kadang-kadang bidang pembayar tetap `null` sampai pembayar memilih arah di halaman yang dihosting.\n\n```json\n{\n  \"amount\": \"125.00\",\n  \"currency\": \"EUR\",\n  \"order_id\": \"ORDER-2026-1042\",\n  \"description\": \"#client1\",\n  \"url_callback\": \"https://merchant.example/webhooks/2328\",\n  \"url_return\": \"https://merchant.example/orders/ORDER-2026-1042\"\n}\n```\n\n### Faktur H2H alamat langsung\n\nKirimkan kedua `to_currency` dan `network`. 2328.io membuat faktur blockchain selama panggilan API, jadi respons yang berhasil dapat ditampilkan di dalam checkout Anda tanpa mengarahkan pelanggan.\n\n```json\n{\n  \"amount\": \"100.00\",\n  \"currency\": \"USD\",\n  \"to_currency\": \"USDT\",\n  \"network\": \"TRX-TRC20\",\n  \"order_id\": \"ORDER-2026-1043\",\n  \"description\": \"#client1\",\n  \"url_callback\": \"https://merchant.example/webhooks/2328\"\n}\n```\n\nTampilkan nilai-nilai ini persis seperti dikembalikan:\n\n- `payer_amount` dan `payer_currency` — instruksi pembayaran;\n- `network` dan `address` — satu-satunya tujuan untuk faktur ini;\n- `qr` — URI data untuk alamat yang sama;\n- `expires_at` — batas waktu faktur;\n- `url` — fallback host yang berguna ketika checkout kustom tidak dapat diselesaikan.\n\n> **DANGER:** Jangan pernah membuat atau mengganti alamat, menggunakan kembali alamat dari faktur lain, atau menghitung `payer_amount` dari harga publik. Respon API bersifat otoritatif.\n\n### Faktur untuk jumlah kripto yang tepat\n\nMasukkan cryptocurrency ke dalam `currency` ketika faktur itu sendiri dinyatakan dalam crypto:\n\n```json\n{\n  \"amount\": \"25.000000\",\n  \"currency\": \"USDT\",\n  \"network\": \"TRX-TRC20\",\n  \"order_id\": \"ORDER-2026-1044\",\n  \"description\": \"#client1\",\n  \"url_callback\": \"https://merchant.example/webhooks/2328\"\n}\n```\n\nNilai crypto yang diminta dipertahankan dalam `payer_currency` / `payer_amount`. Layanan ini juga dapat mempertahankan valuasi USD secara internal untuk bidang akuntansi dan nilai tukar; jangan ganti instruksi crypto yang tepat dengan valuasi tersebut. Pertahankan string desimal yang dikembalikan, termasuk presisi di belakang koma.\n\nUntuk cryptocurrency dengan hanya satu jaringan yang didukung, jaringan dapat dipilih secara otomatis. Namun, tetap disarankan untuk secara eksplisit menyertakan `network` untuk integrasi yang deterministik. Untuk aset multi-jaringan seperti stablecoin, selalu kirimkan.\n\n## Idempoten dan percobaan ulang\n\n`order_id` bersifat terbatas pada proyek pedagang yang terautentikasi dan berfungsi sebagai kunci idempoten pembuatan. Jika pembayaran sudah ada, API akan mengembalikan sesi tersebut dengan `state: 0`.\n\n> **WARNING:** Percobaan ulang dengan `order_id` yang sama berarti **not** “perbarui faktur ini.” Perubahan jumlah, mata uang, callback, markup, TTL, atau bidang arah mungkin diabaikan karena sesi yang ada dikembalikan. Simpan permintaan pertama dan tolak percobaan ulang yang bertentangan di aplikasi Anda sendiri.\n\nAlgoritma pembuatan yang disarankan:\n\n1. Masukkan percobaan pembayaran lokal Anda dan `order_id` unik ke dalam satu transaksi basis data.\n2. Kirim permintaan API yang telah ditandatangani.\n3. Simpan `uuid` yang dikembalikan dan respons lengkap.\n4. Jika hasil HTTP hilang, coba ulang permintaan yang sama atau query `/v1/payment/info` melalui `order_id`.\n5. Jangan pernah membuat pesanan lokal kedua hanya karena permintaan hulu mengalami timeout.\n\n## Kasus tepi pembayaran\n\n| Situasi | Penanganan yang benar |\n|-----------|------------------|\n| `address` / `qr` adalah `null` | Arah pembayar belum diinisialisasi. Alihkan ke `url`, atau buat faktur H2H baru yang ditentukan dengan benar dengan `order_id` baru. |\n| Kesalahan validasi HTTP `400` | Baca `errors` pada tingkat bidang; jangan mencoba ulang input yang tidak diubah. |\n| HTTP `429` | Coba lagi dengan backoff eksponensial yang bervariasi dan pertahankan `order_id` yang sama. |\n| HTTP `503` / `direction_disabled` | Segarkan `/v1/directions`; sembunyikan arah untuk sementara atau coba lagi nanti. |\n| Waktu permintaan klien habis | Anggap hasil sebagai tidak diketahui. Tanyakan dengan `order_id` sebelum membuat yang lain. |\n| `awaiting_confirmation` | Transaksi pembayar sudah di jaringan dan menunggu konfirmasi. Simpan `txid`, tampilkan status menunggu, lalu tunggu `paid` / `overpaid`. |\n| `underpaid_check` | Simpan peristiwa sebagian dan tunggu isi ulang atau status selanjutnya. Jangan mengkredit dua kali ketika lebih banyak txid tiba. |\n| `underpaid` | Keadaan kekurangan pembayaran akhir. Terapkan kebijakan pemenuhan/tinjauan manual yang telah dikonfigurasikan pada jumlah yang sebenarnya dikreditkan. |\n| `overpaid` | Pembayaran berhasil dengan dana berlebih. Penuhi secara idempoten dan simpan jumlah yang sebenarnya untuk rekonsiliasi/kebijakan pengembalian. |\n| `aml_lock` | Jangan memenuhi atau melepaskan dana secara otomatis; alihkan ke alur kerja kepatuhan/dukungan. |\n| `cancel` | Faktur telah kadaluwarsa atau dibatalkan. Jangan menyimpulkan bahwa transfer on-chain terlambat tidak mungkin; rekonsiliasikan setiap peristiwa berikutnya dengan dukungan. |\n\nURL pengembalian browser hanya untuk navigasi. Seorang pelanggan bisa membukanya tanpa membayar, menutupnya setelah membayar, atau memutarnya kembali nanti. Hanya status API/webhook yang terverifikasi yang dapat menyelesaikan pesanan pedagang.\n\n## Info pembayaran\n\nDapatkan status pembayaran saat ini berdasarkan `uuid` atau `order_id`.\n\n### Parameter permintaan\n\n| Field | Tipe | Wajib | Deskripsi | Nilai |\n|-------|------|----------|-------------|--------|\n| `uuid` | string | ya\\* | UUID pembayaran (dari `result.uuid` saat pembuatan) |  |\n| `order_id` | string | ya\\* | ID pesanan Anda |  |\n\n> **INFO:** Setidaknya salah satu dari `uuid` atau `order_id` wajib diisi.\n\nSelama transaksi pembayar menunggu konfirmasi jaringan, respons mengembalikan `payment_status: awaiting_confirmation` dengan `txid` yang sudah terisi dan objek `confirmations` (lihat [References](/api/references#confirmation-progress)).\n\n#### Interactive request: `POST /v1/payment/info`\n  - `uuid` (string)\n  - `order_id` (string)\n\n> **INFO:** `result.confirmations` dikembalikan ketika progres konfirmasi tersedia. `current` adalah jumlah konfirmasi yang teramati dan `required` adalah jumlah yang diperlukan. Field ini dihilangkan ketika datanya tidak tersedia.\n\n```json\n{\n  \"confirmations\": {\n    \"current\": 12,\n    \"required\": 20\n  }\n}\n```\n\n## Daftar pembayaran\n\nDapatkan daftar semua pembayaran dengan filter dan paginasi.\n\n### Parameter permintaan\n\n| Field | Tipe | Wajib | Deskripsi | Nilai |\n|-------|------|----------|-------------|--------|\n| `status` | string | tidak | Filter berdasarkan status pembayaran (lihat [References](/api/references)) | `pending`, `check`, `awaiting_confirmation`, `paid`, `underpaid_check`, `underpaid`, `overpaid`, `cancel` |\n| `date_from` | date | tidak | Tanggal mulai (YYYY-MM-DD), mis. `2026-01-01` |  |\n| `date_to` | date | tidak | Tanggal akhir (YYYY-MM-DD), mis. `2026-01-31` |  |\n| `page` | int | tidak | Nomor halaman, default `1` |  |\n| `per_page` | int | tidak | Item per halaman, default `15`, maks `5000` |  |\n\n#### Interactive request: `POST /v1/payment/list`\n  - `status` (enum): pending,check,awaiting_confirmation,paid,underpaid_check,underpaid,overpaid,cancel\n  - `date_from` (string)\n  - `date_to` (string)\n  - `page` (integer)\n  - `per_page` (integer)"
+  },
+  {
+    "slug": "payouts",
+    "locale": "id",
+    "title": "Payout API",
+    "description": "Kirim penarikan dari saldo merchant Anda ke alamat blockchain mana pun.",
+    "headings": [
+      {
+        "level": 2,
+        "text": "Buat penarikan",
+        "slug": "create-payout"
+      },
+      {
+        "level": 3,
+        "text": "Parameter permintaan",
+        "slug": "request-parameters"
+      },
+      {
+        "level": 3,
+        "text": "Contoh permintaan",
+        "slug": "request-examples"
+      },
+      {
+        "level": 3,
+        "text": "Contoh respon",
+        "slug": "response-example"
+      },
+      {
+        "level": 2,
+        "text": "Hitung penarikan",
+        "slug": "calculate-payout"
+      },
+      {
+        "level": 3,
+        "text": "Parameter permintaan",
+        "slug": "calc-request-parameters"
+      },
+      {
+        "level": 3,
+        "text": "Contoh permintaan",
+        "slug": "calc-request-example"
+      },
+      {
+        "level": 3,
+        "text": "Contoh respon",
+        "slug": "calc-response-example"
+      },
+      {
+        "level": 2,
+        "text": "Informasi penarikan",
+        "slug": "payout-info"
+      },
+      {
+        "level": 2,
+        "text": "Status penarikan",
+        "slug": "payout-status"
+      },
+      {
+        "level": 3,
+        "text": "Parameter path",
+        "slug": "path-parameters"
+      },
+      {
+        "level": 3,
+        "text": "Contoh respon",
+        "slug": "response-example-status"
+      },
+      {
+        "level": 2,
+        "text": "Field respon",
+        "slug": "response-fields"
+      },
+      {
+        "level": 2,
+        "text": "Status penarikan",
+        "slug": "payout-statuses"
+      },
+      {
+        "level": 2,
+        "text": "Tipe error",
+        "slug": "error-types"
+      },
+      {
+        "level": 2,
+        "text": "Notifikasi webhook",
+        "slug": "webhook-notifications"
+      },
+      {
+        "level": 3,
+        "text": "Payload",
+        "slug": "payload"
+      }
+    ],
+    "markdown": "Payout API memungkinkan Anda menarik dana secara terprogram dari saldo merchant Anda ke alamat blockchain mana pun.\n\n> **WARNING:** Untuk semua endpoint Payout, Anda harus menggunakan **Payout API key** terpisah untuk menghasilkan tanda tangan `sign`. Key ini berbeda dari API key biasa Anda dan harus dibuat di pengaturan project.\n\n## Buat penarikan\n\nMembuat permintaan penarikan dari saldo merchant Anda.\n\n`POST /v1/payout`\n\n### Parameter permintaan\n\n| Field | Tipe | Wajib | Deskripsi |\n|-------|------|----------|-------------|\n| `currency` | string | ya | Mata uang penarikan (lihat [References](/api/references)) |\n| `network` | string | ya | Kode jaringan (lihat [References](/api/references)) |\n| `amount` | string | ya | Jumlah penarikan |\n| `to_address` | string | ya | Alamat blockchain penerima |\n| `order_id` | string | tidak | **Kunci idempotensi** — unik dalam satu project. `POST` berulang dengan `order_id` yang sama tidak akan membuat penarikan baru — yang sudah ada akan dikembalikan |\n| `description` | string \\| null | tidak | Deskripsi opsional, maksimal 500 karakter; misalnya `#client1`. [Deskripsi transaksi](/api/general#transaction-description). |\n| `url_callback` | string | tidak | URL untuk webhook penarikan. Hilangkan untuk menonaktifkan webhook untuk penarikan ini |\n| `memo` | string \\| null | tidak | Destination tag / memo. Saat ini hanya digunakan oleh jaringan **TON** dan **SOL**; maks 255 karakter |\n| `from_currency` | string | tidak | Saldo sumber yang akan didebet dan dikonversi otomatis ke `currency` pada saat penarikan. Memungkinkan Anda menarik dalam aset volatil (`BTC`, `ETH`, …) sambil menyimpan saldo dalam stablecoin seperti `USDT` — Anda tidak perlu memegang sendiri kripto volatil tersebut. Berikan `\"USDT\"` untuk mendebet saldo USDT |\n| `fee_option` | string | tidak | Cara biaya dibebankan. `deduct` (default) — biaya jaringan + platform dikurangi dari `amount`, penerima mendapat `amount - fees`. `add` — biaya ditambahkan di atas, merchant didebit `amount + fees`, penerima menerima tepat `amount` |\n\n> **INFO:** **Idempotensi.** Dalam satu project, sebuah penarikan unik berdasarkan `order_id`. Mengirim ulang `POST` yang sama dengan `order_id` yang sama **aman** — API mengembalikan penarikan yang sudah ada alih-alih membuat duplikat. Selalu berikan `order_id` untuk penarikan produksi.\n\n### Contoh permintaan\n\n```bash\ncurl -X POST https://api.2328.io/api/v1/payout \\\n  -H \"Content-Type: application/json\" \\\n  -H \"User-Agent: MyShop/1.0 (+https://myshop.example)\" \\\n  -H \"project: YOUR_PROJECT_UUID\" \\\n  -H \"sign: YOUR_HMAC_SIGNATURE\" \\\n  -d '{\"currency\":\"TRX\",\"network\":\"TRX-TRC20\",\"amount\":\"1.00\",\"to_address\":\"TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t\",\"order_id\":\"9ed25264-8be4-439f-acf5-2a8732538d27\",\"description\":\"#client1\",\"url_callback\":\"https://your-site.com/webhook/payout\",\"memo\":null,\"fee_option\":\"deduct\"}'\n```\n\n```php\n<?php\nfunction apiSign(string $body, string $apiKey): string {\n    return hash_hmac('sha256', base64_encode($body), $apiKey);\n}\n\n$project = 'YOUR_PROJECT_UUID';\n$apiKey  = 'YOUR_PAYOUT_API_KEY';\n\n$data = [\n    'currency'     => 'TRX',\n    'network'      => 'TRX-TRC20',\n    'amount'       => '1.00',\n    'to_address'   => 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t',\n    'order_id'     => '9ed25264-8be4-439f-acf5-2a8732538d27',\n    'description'  => '#client1',\n    'url_callback' => 'https://your-site.com/webhook/payout',\n    'memo'         => null,\n    'fee_option'   => 'deduct',\n];\n\n$body = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);\n$sign = apiSign($body, $apiKey);\n\n$ch = curl_init('https://api.2328.io/api/v1/payout');\ncurl_setopt_array($ch, [\n    CURLOPT_RETURNTRANSFER => true,\n    CURLOPT_POST           => true,\n    CURLOPT_POSTFIELDS     => $body,\n    CURLOPT_HTTPHEADER     => [\n        'Content-Type: application/json',\n        'User-Agent: MyShop/1.0 (+https://myshop.example)',\n        \"project: $project\",\n        \"sign: $sign\",\n    ],\n]);\n$response = json_decode(curl_exec($ch), true);\n```\n\n```javascript\nimport { createHmac } from \"crypto\";\n\nfunction apiSign(body, apiKey) {\n  const base64 = Buffer.from(body, \"utf8\").toString(\"base64\");\n  return createHmac(\"sha256\", apiKey).update(base64).digest(\"hex\");\n}\n\nconst PROJECT_UUID    = \"YOUR_PROJECT_UUID\";\nconst PAYOUT_API_KEY  = process.env.PAYOUT_API_KEY;\n\nconst data = {\n  currency:     \"TRX\",\n  network:      \"TRX-TRC20\",\n  amount:       \"1.00\",\n  to_address:   \"TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t\",\n  order_id:     \"9ed25264-8be4-439f-acf5-2a8732538d27\",\n  description:  \"#client1\",\n  url_callback: \"https://your-site.com/webhook/payout\",\n  memo:         null,\n  fee_option:   \"deduct\",\n};\n\nconst body = JSON.stringify(data);\nconst sign = apiSign(body, PAYOUT_API_KEY);\n\nconst res = await fetch(\"https://api.2328.io/api/v1/payout\", {\n  method: \"POST\",\n  headers: {\n    \"Content-Type\": \"application/json\",\n    \"User-Agent\":   \"MyShop/1.0 (+https://myshop.example)\",\n    project:        PROJECT_UUID,\n    sign,\n  },\n  body,\n});\nconst json = await res.json();\n```\n\n```python\nimport json\nimport hmac\nimport hashlib\nimport base64\nimport httpx\n\ndef api_sign(body: str, api_key: str) -> str:\n    b64 = base64.b64encode(body.encode(\"utf-8\")).decode()\n    return hmac.new(api_key.encode(), b64.encode(), hashlib.sha256).hexdigest()\n\nPROJECT_UUID    = \"YOUR_PROJECT_UUID\"\nPAYOUT_API_KEY  = \"YOUR_PAYOUT_API_KEY\"\n\ndata = {\n    \"currency\":     \"TRX\",\n    \"network\":      \"TRX-TRC20\",\n    \"amount\":       \"1.00\",\n    \"to_address\":   \"TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t\",\n    \"order_id\":     \"9ed25264-8be4-439f-acf5-2a8732538d27\",\n    \"description\":  \"#client1\",\n    \"url_callback\": \"https://your-site.com/webhook/payout\",\n    \"memo\":         None,\n    \"fee_option\":   \"deduct\",\n}\n\nbody = json.dumps(data, separators=(\",\", \":\"), ensure_ascii=False)\nsign = api_sign(body, PAYOUT_API_KEY)\n\nr = httpx.post(\n    \"https://api.2328.io/api/v1/payout\",\n    headers={\n        \"Content-Type\": \"application/json\",\n        \"User-Agent\":   \"MyShop/1.0 (+https://myshop.example)\",\n        \"project\":      PROJECT_UUID,\n        \"sign\":         sign,\n    },\n    content=body.encode(\"utf-8\"),\n)\nresponse = r.json()\n```\n\n```go\npackage main\n\nimport (\n    \"bytes\"\n    \"crypto/hmac\"\n    \"crypto/sha256\"\n    \"encoding/base64\"\n    \"encoding/hex\"\n    \"encoding/json\"\n    \"net/http\"\n)\n\nfunc apiSign(body []byte, apiKey string) string {\n    b64 := base64.StdEncoding.EncodeToString(body)\n    h := hmac.New(sha256.New, []byte(apiKey))\n    h.Write([]byte(b64))\n    return hex.EncodeToString(h.Sum(nil))\n}\n\nfunc marshalCanonical(v any) ([]byte, error) {\n    var buf bytes.Buffer\n    enc := json.NewEncoder(&buf)\n    enc.SetEscapeHTML(false)\n    if err := enc.Encode(v); err != nil {\n        return nil, err\n    }\n    return bytes.TrimRight(buf.Bytes(), \"\\n\"), nil\n}\n\ntype CreatePayout struct {\n    Currency    string  `json:\"currency\"`\n    Network     string  `json:\"network\"`\n    Amount      string  `json:\"amount\"`\n    ToAddress   string  `json:\"to_address\"`\n    OrderID     string  `json:\"order_id\"`\n    Description string  `json:\"description\"`\n    URLCallback string  `json:\"url_callback\"`\n    Memo        *string `json:\"memo\"`\n    FeeOption   string  `json:\"fee_option\"`\n}\n\nfunc main() {\n    const projectUUID   = \"YOUR_PROJECT_UUID\"\n    const payoutAPIKey  = \"YOUR_PAYOUT_API_KEY\"\n\n    data := CreatePayout{\n        Currency:    \"TRX\",\n        Network:     \"TRX-TRC20\",\n        Amount:      \"1.00\",\n        ToAddress:   \"TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t\",\n        OrderID:     \"9ed25264-8be4-439f-acf5-2a8732538d27\",\n        Description: \"#client1\",\n        URLCallback: \"https://your-site.com/webhook/payout\",\n        Memo:        nil,\n        FeeOption:   \"deduct\",\n    }\n\n    body, err := marshalCanonical(data)\n    if err != nil {\n        panic(err)\n    }\n    sign := apiSign(body, payoutAPIKey)\n\n    req, _ := http.NewRequest(\"POST\",\n        \"https://api.2328.io/api/v1/payout\",\n        bytes.NewReader(body))\n    req.Header.Set(\"Content-Type\", \"application/json\")\n    req.Header.Set(\"User-Agent\", \"MyShop/1.0 (+https://myshop.example)\")\n    req.Header.Set(\"project\", projectUUID)\n    req.Header.Set(\"sign\", sign)\n\n    resp, err := http.DefaultClient.Do(req)\n    if err != nil {\n        panic(err)\n    }\n    defer resp.Body.Close()\n}\n```\n\n### Contoh respon\n\n```json\n{\n  \"state\": 0,\n  \"result\": {\n    \"uuid\": \"019dea62-1727-72aa-ac2c-eaf2ade193ef\",\n    \"order_id\": \"9ed25264-8be4-439f-acf5-2a8732538d27\",\n    \"description\": \"#client1\",\n    \"status\": \"pending\",\n    \"currency\": \"TRX\",\n    \"network\": \"TRX-TRC20\",\n    \"amount\": \"1.00\",\n    \"merchant_amount\": \"1\",\n    \"network_amount\": \"0.89\",\n    \"amount_usd\": \"0.33\",\n    \"to_address\": \"TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t\",\n    \"memo\": null,\n    \"txid\": null,\n    \"tx_explorer_url\": null,\n    \"block_number\": null,\n    \"error_type\": null,\n    \"created_at\": \"2026-05-02T23:29:50+03:00\",\n    \"updated_at\": \"2026-05-02T23:29:50+03:00\"\n  }\n}\n```\n\n> **INFO:** `description` — Deskripsi tersimpan atau `null`, dikembalikan oleh endpoint terautentikasi berikut. [Deskripsi transaksi](/api/general#transaction-description).\n> \n> `POST /v1/payout`; `POST /v1/payout/info`; `GET /v1/payout/status/{uuid}`.\n\n> **INFO:** **Biaya.** Default `fee_option: deduct` — biaya jaringan + platform dikurangi dari `amount` (penerima mendapat `amount - fees`). Berikan `fee_option: add` untuk membebankan biaya di atas — penerima mendapat tepat `amount` dan merchant didebit `amount + fees`.\n\n## Hitung penarikan\n\nMenghitung estimasi jumlah dan biaya penarikan **tanpa membuat penarikan** dan tanpa mendebit saldo Anda. Gunakan untuk menampilkan kepada pengguna jumlah tepat yang akan diterima (atau dibayar) sebelum konfirmasi.\n\n`POST /v1/payout/calc`\n\n### Parameter permintaan\n\nIdentik dengan [Buat penarikan](#create-payout) — field yang sama, penandatanganan yang sama. `description`, `order_id`, `url_callback`, `to_address`, dan `memo` diterima namun diabaikan: tidak ada penarikan yang disimpan dan tidak ada callback yang dikirim.\n\n`description` diabaikan oleh `/v1/payout/calc`: tidak memengaruhi biaya dan tidak disimpan atau dikembalikan.\n\n### Contoh permintaan\n\n```bash\ncurl -X POST https://api.2328.io/api/v1/payout/calc \\\n  -H \"Content-Type: application/json\" \\\n  -H \"User-Agent: MyShop/1.0 (+https://myshop.example)\" \\\n  -H \"project: YOUR_PROJECT_UUID\" \\\n  -H \"sign: YOUR_HMAC_SIGNATURE\" \\\n  -d '{\"currency\":\"USDT\",\"network\":\"TRX-TRC20\",\"amount\":\"100\",\"fee_option\":\"add\"}'\n```\n\n### Contoh respon\n\n```json\n{\n  \"state\": 0,\n  \"result\": {\n    \"currency\": \"USDT\",\n    \"network\": \"TRX-TRC20\",\n    \"amount\": \"100\",\n    \"fee_option\": \"add\",\n    \"merchant_amount\": \"103.00000000\",\n    \"network_amount\": \"100\",\n    \"total_fee\": \"3.00000000\",\n    \"total_fee_usd\": \"3.00000000\"\n  }\n}\n```\n\n> **INFO:** **Hanya pratinjau.** Endpoint ini hanya-baca — tidak ada saldo yang didebit dan tidak ada rekam penarikan yang dibuat. Panggil sesering yang Anda perlukan untuk merender rincian biaya di UI Anda.\n\n## Informasi penarikan\n\nDapatkan informasi penarikan terkini melalui `uuid` sistem atau `order_id` Anda.\n\n`POST /v1/payout/info`\n\n- `uuid` — UUID penarikan yang dikembalikan di `result.uuid` saat dibuat.\n- `order_id` — pengenal penarikan Anda yang dikirim saat dibuat.\n\nSetidaknya salah satu dari `uuid` atau `order_id` wajib dikirim. Jika keduanya dikirim, keduanya harus mengidentifikasi penarikan yang sama dalam proyek terautentikasi.\n\n```bash\ncurl -X POST https://api.2328.io/api/v1/payout/info \\\n  -H \"Content-Type: application/json\" \\\n  -H \"User-Agent: MyShop/1.0 (+https://myshop.example)\" \\\n  -H \"project: YOUR_PROJECT_UUID\" \\\n  -H \"sign: YOUR_HMAC_SIGNATURE\" \\\n  -d '{\"order_id\":\"4dfdcc84402b1185b71cbe399321533e\"}'\n```\n\nHitung `sign` dari body JSON yang persis menggunakan Payout API key. Respons menggunakan skema `result` yang sama dengan endpoint status di bawah.\n\n## Status penarikan\n\nDapatkan status sebuah permintaan penarikan.\n\n`GET /v1/payout/status/{uuid}`\n\n### Parameter path\n\n| Field | Tipe | Wajib | Deskripsi |\n|-------|------|----------|-------------|\n| `uuid` | string | ya | UUID penarikan (dari `result.uuid` saat pembuatan) |\n\n### Contoh respon\n\n```json\n{\n  \"state\": 0,\n  \"result\": {\n    \"uuid\": \"019dff1f-0dbd-7277-8d45-271e7775388f\",\n    \"order_id\": \"4dfdcc84402b1185b71cbe399321533e\",\n    \"description\": \"#client1\",\n    \"status\": \"completed\",\n    \"currency\": \"TRX\",\n    \"network\": \"TRX-TRC20\",\n    \"amount\": \"3.00\",\n    \"merchant_amount\": \"3.00\",\n    \"network_amount\": \"3.00\",\n    \"amount_usd\": \"1.04\",\n    \"to_address\": \"THauRv5tcucQRohXg8NiyGTk16DX1XQG5x\",\n    \"memo\": null,\n    \"txid\": \"9242e533703704ef3eaba840f70b4a26333e72c943377ee375fea17badb53def\",\n    \"tx_explorer_url\": \"https://tronscan.org/#/transaction/9242e533703704ef3eaba840f70b4a26333e72c943377ee375fea17badb53def\",\n    \"block_number\": null,\n    \"error_type\": null,\n    \"created_at\": \"2026-05-07T00:08:38+03:00\",\n    \"updated_at\": \"2026-05-07T00:08:54+03:00\",\n    \"confirmations\": {\n      \"current\": 20,\n      \"required\": 20\n    },\n    \"from_currency\": \"USDT\",\n    \"debited_amount\": \"1.050735\",\n    \"debited_currency\": \"USDT\"\n  }\n}\n```\n\n> **INFO:** Untuk permintaan GET ini, tanda tangan dihitung dari body kosong:\n> `hash_hmac('sha256', base64_encode(''), $apiKey)`\n\n## Field respon\n\nField yang dikembalikan di `result` dari `POST /v1/payout`, `POST /v1/payout/info` dan `GET /v1/payout/status/{uuid}`:\n\n| Field | Tipe | Deskripsi |\n|-------|------|-------------|\n| `uuid` | string | UUID penarikan yang ditetapkan oleh sistem |\n| `order_id` | string | Pengenal penarikan internal Anda (unik dalam project) |\n| `description` | string \\| null | Deskripsi opsional, maksimal 500 karakter; misalnya `#client1`. [Deskripsi transaksi](/api/general#transaction-description). |\n| `status` | string | Status penarikan saat ini (lihat di bawah) |\n| `currency` | string | Mata uang penarikan |\n| `network` | string | Kode jaringan |\n| `amount` | string | Jumlah penarikan sesuai permintaan |\n| `merchant_amount` | string | Jumlah yang didebit dari saldo merchant |\n| `confirmations` | object (optional) | Progres konfirmasi: `current` adalah jumlah yang teramati dan `required` jumlah yang diperlukan. Dihilangkan jika tidak tersedia. |\n| `network_amount` | string | Jumlah yang sebenarnya dikirim on-chain (setelah biaya jaringan + platform) |\n| `amount_usd` | string | Ekuivalen USD dari jumlah penarikan |\n| `to_address` | string | Alamat blockchain penerima |\n| `memo` | string \\| null | Destination tag / memo (TON, SOL). `null` jika tidak ada |\n| `txid` | string \\| null | Hash transaksi blockchain. `null` hingga transaksi dikirim |\n| `tx_explorer_url` | string \\| null | URL transaksi di penjelajah blockchain. Bernilai `null` jika `txid` tidak ada atau transfer merupakan P2P internal. |\n| `block_number` | int \\| null | Nomor blok tempat transaksi disertakan. `null` hingga disertakan |\n| `error_type` | string \\| null | Alasan kegagalan saat `status = failed` (lihat Tipe error di bawah). `null` jika tidak ada |\n| `created_at` | string (ISO 8601) | Waktu pembuatan penarikan |\n| `updated_at` | string (ISO 8601) | Waktu perubahan status terakhir |\n| `confirmations` | object | Progres konfirmasi di jaringan, `current` / `required`. Ada setelah transaksi disiarkan (lihat [References](/api/references#confirmation-progress)) |\n| `from_currency` | string \\| null | Saldo sumber yang didebet untuk penarikan ketika konversi otomatis digunakan (mis. `USDT` untuk penarikan `BTC`). `null` jika tidak ada konversi |\n| `debited_amount` | string \\| null | Jumlah yang sebenarnya didebit dari saldo sumber setelah konversi. Hadir hanya saat konversi otomatis digunakan |\n| `debited_currency` | string \\| null | Mata uang dari `debited_amount` — saldo dari mana dana didebit |\n\n## Status penarikan\n\nField `status` dapat berisi nilai berikut:\n\n| Status | Deskripsi |\n|--------|-------------|\n| `pending` | Dibuat, menunggu pemrosesan |\n| `awaiting_confirmation` | Disiarkan ke jaringan, menunggu konfirmasi — `txid` sudah terisi |\n| `completed` | Selesai dengan sukses — `txid` telah ditetapkan |\n| `failed` | Kesalahan pengiriman — lihat `error_type` |\n| `cancelled` | Dibatalkan |\n\n## Tipe error\n\nSaat `status = failed`, field `error_type` menjelaskan alasannya:\n\n| Kode | Deskripsi |\n|------|-------------|\n| `aml_risk` | Penarikan diblokir oleh pemeriksaan risiko AML (alamat penerima ditandai berisiko tinggi) |\n\n## Notifikasi webhook\n\nSaat status sebuah penarikan berubah, sistem mengirim webhook `POST` ke URL `url_callback` yang diteruskan saat penarikan dibuat. Jika `url_callback` tidak disediakan, tidak ada webhook yang dikirim untuk penarikan tersebut.\n\n- **Method:** `POST`\n- **Content-Type:** `application/json`\n- **Tanda tangan:** field `sign` di body permintaan, dihitung dengan **Payout API key** (key yang sama digunakan untuk menandatangani permintaan penarikan).\n\nPayout mengirim webhook saat transaksi disiarkan ke jaringan (`status: awaiting_confirmation`, `txid` terisi) dan sekali lagi saat berubah menjadi `completed` atau `failed`.\n\nPayload mengikuti objek `result` dari `GET /v1/payout/status/{uuid}` tanpa `description`, lalu menambahkan `sign` untuk verifikasi.\n\n### Payload\n\n```json\n{\n  \"uuid\": \"019dff1f-0dbd-7277-8d45-271e7775388f\",\n  \"order_id\": \"4dfdcc84402b1185b71cbe399321533e\",\n  \"status\": \"completed\",\n  \"currency\": \"TRX\",\n  \"network\": \"TRX-TRC20\",\n  \"amount\": \"3.00\",\n  \"merchant_amount\": \"3.00\",\n  \"network_amount\": \"3.00\",\n  \"amount_usd\": \"1.04\",\n  \"to_address\": \"THauRv5tcucQRohXg8NiyGTk16DX1XQG5x\",\n  \"memo\": null,\n  \"txid\": \"9242e533703704ef3eaba840f70b4a26333e72c943377ee375fea17badb53def\",\n  \"tx_explorer_url\": \"https://tronscan.org/#/transaction/9242e533703704ef3eaba840f70b4a26333e72c943377ee375fea17badb53def\",\n  \"block_number\": null,\n  \"error_type\": null,\n  \"created_at\": \"2026-05-07T00:08:38+03:00\",\n  \"updated_at\": \"2026-05-07T00:08:54+03:00\",\n  \"confirmations\": {\n    \"current\": 20,\n    \"required\": 20\n  },\n  \"from_currency\": \"USDT\",\n  \"debited_amount\": \"1.050735\",\n  \"debited_currency\": \"USDT\",\n  \"sign\": \"925ad7bf3d6841864101f7cc2c7e30652e70a06cdb04dbe07a0129480000ce4a\"\n}\n```\n\n> **WARNING:** **Memverifikasi tanda tangan.** Gunakan algoritma yang sama seperti untuk [webhook pembayaran](/api/webhooks), tetapi tandatangani dengan **Payout API key** Anda alih-alih API key biasa. Hapus field `sign`, encode payload tersisa ke JSON, encode ke Base64, lalu hitung `hash_hmac('sha256', $base64, $payoutApiKey)` dan bandingkan dengan `sign` yang diterima."
+  },
+  {
+    "slug": "static-wallets",
+    "locale": "id",
+    "title": "Dompet Statis",
+    "description": "Alamat deposit permanen yang terikat pada pesanan atau pengguna tertentu, sempurna untuk pembayaran berulang dan jangka panjang.",
+    "headings": [
+      {
+        "level": 2,
+        "text": "Buat dompet statis",
+        "slug": "create-static-wallet"
+      },
+      {
+        "level": 3,
+        "text": "Parameter permintaan",
+        "slug": "request-parameters"
+      },
+      {
+        "level": 3,
+        "text": "Contoh permintaan",
+        "slug": "request-example"
+      },
+      {
+        "level": 3,
+        "text": "Contoh respon",
+        "slug": "response-example"
+      },
+      {
+        "level": 2,
+        "text": "Info dompet",
+        "slug": "wallet-info"
+      },
+      {
+        "level": 3,
+        "text": "Parameter permintaan",
+        "slug": "request-parameters-info"
+      },
+      {
+        "level": 3,
+        "text": "Contoh respon",
+        "slug": "response-example-info"
+      },
+      {
+        "level": 2,
+        "text": "Daftar dompet",
+        "slug": "wallet-list"
+      },
+      {
+        "level": 3,
+        "text": "Parameter permintaan",
+        "slug": "request-parameters-list"
+      },
+      {
+        "level": 3,
+        "text": "Contoh respon",
+        "slug": "response-example-list"
+      },
+      {
+        "level": 2,
+        "text": "Aktifkan / nonaktifkan dompet",
+        "slug": "enable-disable-wallet"
+      },
+      {
+        "level": 3,
+        "text": "Permintaan",
+        "slug": "request"
+      },
+      {
+        "level": 3,
+        "text": "Contoh respon",
+        "slug": "response-example-toggle"
+      },
+      {
+        "level": 2,
+        "text": "Transaksi dompet",
+        "slug": "wallet-transactions"
+      },
+      {
+        "level": 3,
+        "text": "Parameter permintaan",
+        "slug": "request-parameters-transactions"
+      },
+      {
+        "level": 3,
+        "text": "Contoh respon",
+        "slug": "response-example-transactions"
+      },
+      {
+        "level": 2,
+        "text": "Webhook dompet statis",
+        "slug": "static-wallet-webhooks"
+      },
+      {
+        "level": 3,
+        "text": "Payload webhook",
+        "slug": "webhook-payload"
+      },
+      {
+        "level": 3,
+        "text": "Referensi field",
+        "slug": "field-reference"
+      },
+      {
+        "level": 2,
+        "text": "Praktik terbaik",
+        "slug": "best-practices"
+      },
+      {
+        "level": 2,
+        "text": "Siklus hidup dan idempoten",
+        "slug": "lifecycle-and-idempotency"
+      },
+      {
+        "level": 2,
+        "text": "Aktifkan dan nonaktifkan semantik",
+        "slug": "enable-and-disable-semantics"
+      },
+      {
+        "level": 2,
+        "text": "Kasus tepi dompet statis",
+        "slug": "static-wallet-edge-cases"
+      },
+      {
+        "level": 2,
+        "text": "Model rekonsiliasi",
+        "slug": "reconciliation-model"
+      }
+    ],
+    "markdown": "Dompet statis adalah alamat permanen untuk menerima pembayaran kripto. Mereka ditautkan ke `order_id` tertentu dan unik berdasarkan kombinasi `project_id + order_id + currency + network`.\n\nGunakan dompet statis untuk:\n\n- Deposit berulang dari pengguna yang sama\n- Alamat pembayaran jangka panjang yang ditampilkan di profil pengguna\n- Alur deposit volume tinggi di mana Anda menginginkan alamat stabil per pengguna\n\n## Buat dompet statis\n\n`POST /v1/static-wallet`\n\n### Parameter permintaan\n\n| Field | Tipe | Wajib | Deskripsi |\n|-------|------|----------|-------------|\n| `currency` | string | ya | Kripto (USDT, BTC, ETH, dll.) |\n| `network` | string | ya | Kode jaringan |\n| `order_id` | string | ya | ID pesanan/pengguna Anda (hingga 255 karakter) |\n| `description` | string \\| null | tidak | Deskripsi opsional, maksimal 500 karakter; misalnya `#client1`. [Deskripsi transaksi](/api/general#transaction-description). |\n| `label` | string | tidak | Label dompet (hingga 255 karakter) |\n| `url_callback` | string | ya | URL untuk notifikasi webhook |\n| `invite_code` | string | tidak | Kode referral |\n\n### Contoh permintaan\n\n```json\n{\n  \"currency\": \"USDT\",\n  \"network\": \"TRX-TRC20\",\n  \"order_id\": \"USER-123\",\n  \"description\": \"#client1\",\n  \"label\": \"User deposit #123\",\n  \"url_callback\": \"https://your-site.com/webhook/static\"\n}\n```\n\n### Contoh respon\n\n```json\n{\n  \"state\": 0,\n  \"result\": {\n    \"uuid\": \"019b2265-34d8-7001-a230-8f97de90d481\",\n    \"address\": \"TXYZabc123...\",\n    \"currency\": \"USDT\",\n    \"network\": \"TRX-TRC20\",\n    \"label\": \"User deposit #123\",\n    \"order_id\": \"USER-123\",\n    \"description\": \"#client1\",\n    \"status\": \"active\",\n    \"url\": \"https://go.2328.io/static/019b2265-34d8-7001-a230-8f97de90d481\",\n    \"created_at\": \"2026-01-20T12:00:00Z\",\n    \"qr\": \"data:image/png;base64,iVBORw0...\"\n  }\n}\n```\n\n> **INFO:** `description` — Deskripsi tersimpan atau `null`, dikembalikan oleh endpoint terautentikasi berikut. [Deskripsi transaksi](/api/general#transaction-description).\n> \n> `POST /v1/static-wallet`; `POST /v1/static-wallet/info`; `POST /v1/static-wallet/list`; `POST /v1/static-wallet/transactions`.\n\n## Info dompet\n\nDapatkan informasi dompet statis berdasarkan `uuid` atau `address`.\n\n`POST /v1/static-wallet/info`\n\n### Parameter permintaan\n\n| Field | Tipe | Wajib | Deskripsi |\n|-------|------|----------|-------------|\n| `uuid` | string | ya* | UUID dompet statis |\n| `address` | string | ya* | Alamat dompet blockchain |\n\n> **INFO:** Setidaknya salah satu dari `uuid` atau `address` wajib diisi.\n\n### Contoh respon\n\n```json\n{\n  \"state\": 0,\n  \"result\": {\n    \"uuid\": \"019b2265-34d8-7001-a230-8f97de90d481\",\n    \"description\": \"#client1\",\n    \"address\": \"TXYZabc123...\",\n    \"currency\": \"USDT\",\n    \"network\": \"TRX-TRC20\",\n    \"status\": \"active\",\n    \"total_received\": \"1250.50\",\n    \"transactions_count\": 3,\n    \"created_at\": \"2026-01-20T12:00:00Z\",\n    \"qr\": \"data:image/png;base64,iVBORw0...\"\n  }\n}\n```\n\n- `total_received` — jumlah semua deposit yang diterima oleh dompet ini, dalam `currency`.\n- `transactions_count` — jumlah deposit yang diterima sejauh ini.\n- `qr` — data URI QR berenkode Base64 dari alamat deposit (selalu hadir untuk dompet statis, alamat ditetapkan saat pembuatan).\n\n## Daftar dompet\n\n`POST /v1/static-wallet/list`\n\n### Parameter permintaan\n\n| Field | Tipe | Wajib | Deskripsi |\n|-------|------|----------|-------------|\n| `status` | string | tidak | Filter berdasarkan status (`active`, `inactive`) |\n| `currency` | string | tidak | Filter berdasarkan mata uang |\n| `network` | string | tidak | Filter berdasarkan jaringan |\n| `order_id` | string | tidak | Filter berdasarkan order_id |\n| `page` | int | tidak | Nomor halaman (default: 1) |\n| `per_page` | int | tidak | Item per halaman (default: 20, maks: 100) |\n\n### Contoh respon\n\n```json\n{\n  \"state\": 0,\n  \"result\": {\n    \"items\": [\n      {\n        \"uuid\": \"019b2265-...\",\n        \"description\": \"#client1\",\n        \"address\": \"TXYZabc123...\",\n        \"currency\": \"USDT\",\n        \"network\": \"TRX-TRC20\",\n        \"status\": \"active\",\n        \"total_received\": \"1250.50\",\n        \"transactions_count\": 3\n      }\n    ],\n    \"paginate\": {\n      \"count\": 1,\n      \"current_page\": 1,\n      \"per_page\": 20,\n      \"total\": 1,\n      \"total_pages\": 1,\n      \"has_more\": false\n    }\n  }\n}\n```\n\n## Aktifkan / nonaktifkan dompet\n\nAtur apakah dompet statis menerima pembayaran baru.\n\n`POST /v1/static-wallet/disable`\n\n`POST /v1/static-wallet/enable`\n\n### Permintaan\n\nKedua endpoint mengambil satu parameter:\n\n```json\n{\n  \"uuid\": \"019b2265-34d8-7001-a230-8f97de90d481\"\n}\n```\n\n### Contoh respon\n\n```json\n{\n  \"state\": 0,\n  \"result\": {\n    \"uuid\": \"019b2265-34d8-7001-a230-8f97de90d481\",\n    \"status\": \"inactive\",\n    \"message\": \"Static wallet disabled successfully\"\n  }\n}\n```\n\nUntuk `enable`, `status` adalah `\"active\"` dan `message` berbunyi `\"Static wallet enabled successfully\"`.\n\n## Transaksi dompet\n\nDapatkan daftar semua deposit yang diterima oleh sebuah dompet statis.\n\n`POST /v1/static-wallet/transactions`\n\n### Parameter permintaan\n\n| Field | Tipe | Wajib | Deskripsi |\n|-------|------|----------|-------------|\n| `uuid` | string | ya | UUID dompet statis |\n| `date_from` | date | tidak | Tanggal mulai (YYYY-MM-DD) |\n| `date_to` | date | tidak | Tanggal akhir (YYYY-MM-DD) |\n| `page` | int | tidak | Nomor halaman (default: 1) |\n| `per_page` | int | tidak | Item per halaman (default: 15, maks: 5000) |\n\n### Contoh respon\n\n```json\n{\n  \"state\": 0,\n  \"result\": {\n    \"items\": [\n      {\n        \"uuid\": \"abc123-def456-...\",\n        \"order_id\": \"USER-123\",\n        \"description\": \"#client1\",\n        \"amount\": \"100.00\",\n        \"currency\": \"USDT\",\n        \"payment_status\": \"paid\",\n        \"txid\": \"0xabc123def456...\",\n        \"fee_amount\": \"3.00\",\n        \"net_amount\": \"97.00\",\n        \"created_at\": \"2026-01-20T15:30:00Z\"\n      }\n    ],\n    \"paginate\": {\n      \"count\": 1,\n      \"hasPages\": true,\n      \"perPage\": 15,\n      \"page\": 1\n    }\n  }\n}\n```\n\n- `fee_amount` — biaya platform yang dikurangi dari deposit ini, dalam `currency`.\n- `net_amount` — jumlah yang dikreditkan ke saldo merchant setelah biaya.\n\n## Webhook dompet statis\n\nSaat pembayaran diterima di sebuah dompet statis, sistem mengirim webhook ke `url_callback`.\n\n> **WARNING:** Format webhook untuk dompet statis berbeda dari webhook pembayaran biasa. Khususnya, webhook dompet statis menyertakan field `merchant_amount` yang harus Anda gunakan untuk pengkreditan.\n\n### Payload webhook\n\n```json\n{\n  \"uuid\": \"a28b293f-5c76-4053-8062-ae9ca4ab784b\",\n  \"order_id\": \"USER-7666308594\",\n  \"amount\": \"10.00000000\",\n  \"currency\": \"USDT\",\n  \"amount_usd\": \"10.00000000\",\n  \"exchange_rate\": \"1.00000000\",\n  \"payer_currency\": \"USDT\",\n  \"payer_amount\": \"10.00000000\",\n  \"network\": \"TRX-TRC20\",\n  \"address\": \"TMU9Tgpchvgbywkbj5SdC8KJS73t5m3M7G\",\n  \"payment_status\": \"paid\",\n  \"txid\": \"8369ede26a0da05b1bae154b4bb4072eb2453db30ba86b21831902670929454f\",\n  \"tx_explorer_url\": \"https://tronscan.org/#/transaction/8369ede26a0da05b1bae154b4bb4072eb2453db30ba86b21831902670929454f\",\n  \"payment_amount\": \"10.00000000\",\n  \"merchant_amount\": \"9.920000000000000000\",\n  \"created_at\": \"2026-05-09T16:13:04+03:00\",\n  \"confirmations\": {\n    \"current\": 20,\n    \"required\": 20\n  },\n  \"sign\": \"dd958d1405febce670a9a196e9141784b9f2a5f39cd6d1832d6f3f68d0de1e10\"\n}\n```\n\n> **INFO:** Webhook dompet statis **tidak** menyertakan `url` atau `expires_at` (karena alamatnya permanen, bukan sebuah sesi). Mereka **menyertakan** `exchange_rate` dan `created_at`.\n> \n> Webhook tidak menyertakan `description`.\n\n### Referensi field\n\n| Field | Tipe | Deskripsi |\n|-------|------|-------------|\n| `uuid` | string | UUID transaksi (faktur) untuk deposit ini |\n| `order_id` | string | `order_id` dompet statis Anda |\n| `amount` | decimal (8 dp) | Jumlah kripto yang diterima |\n| `currency` | string | Kripto yang diterima (cocok dengan `currency` dompet) |\n| `amount_usd` | decimal (8 dp) | Nilai USD pada saat penerimaan |\n| `exchange_rate` | decimal | Nilai tukar Kripto / USD yang digunakan |\n| `payer_currency` | string | Sama dengan `currency` untuk dompet statis |\n| `payer_amount` | decimal (8 dp) | Sama dengan `amount` untuk dompet statis |\n| `network` | string | Jaringan blockchain |\n| `address` | string | Alamat dompet statis |\n| `payment_status` | string | Status deposit saat ini; biasanya `paid`, tetapi AML dapat menghasilkan `aml_lock` yang tidak boleh dikreditkan otomatis |\n| `txid` | string | Hash transaksi blockchain |\n| `tx_explorer_url` | string \\| null | URL transaksi di penjelajah blockchain. Bernilai `null` jika `txid` tidak ada atau transfer merupakan P2P internal. |\n| `payment_amount` | decimal (8 dp) | Sama dengan `amount` |\n| `merchant_amount` | decimal (18 dp) | **Jumlah setelah pemotongan biaya** — gunakan ini untuk pengkreditan |\n| `confirmations` | object (optional) | Progres konfirmasi: `current` adalah jumlah yang teramati dan `required` jumlah yang diperlukan. Dihilangkan jika tidak tersedia. |\n| `created_at` | string (ISO 8601) | Saat deposit diterima |\n| `sign` | string (hex) | Tanda tangan HMAC-SHA256 dari payload |\n\n## Praktik terbaik\n\n- **`order_id` unik** — Gunakan `order_id` unik untuk setiap pengguna atau pesanan\n- **Idempotensi** — Periksa `txid` sebelum memproses untuk menghindari kredit duplikat\n- **Verifikasi tanda tangan** — SELALU verifikasi tanda tangan `sign` sebelum mengkreditkan dana\n- **Gunakan `merchant_amount`** — Kreditkan pengguna berdasarkan `merchant_amount`, bukan `payment_amount`\n\n## Siklus hidup dan idempoten\n\nDompet statis adalah identitas deposit yang dapat digunakan kembali, bukan faktur. Ia tidak memiliki jumlah yang diharapkan dan tidak memiliki masa kedaluwarsa. Satu alamat dapat menghasilkan jumlah transaksi deposit berapa pun selama masa hidupnya.\n\nPembuatan bersifat idempoten untuk proyek pedagang yang sama, `order_id`, `currency`, dan `network`: dompet yang ada dikembalikan. Pertahankan tuple itu stabil dan simpan dompet yang dikembalikan `uuid`; jangan menggunakan `order_id` baru setiap kali pelanggan yang sama membuka layar deposit.\n\nIdempoten deposit berbeda dari idempoten dompet:\n\n- `order_id` mengidentifikasi pemetaan dompet/pelanggan yang dapat digunakan kembali;\n- dompet `uuid` mengidentifikasi catatan dompet permanen;\n- webhook `uuid` mengidentifikasi satu transaksi setoran yang terdeteksi;\n- `txid` mengidentifikasi transfer on-chain dan merupakan kunci deduplikasi utama untuk mengkredit.\n\nGunakan batasan keunikan database untuk identitas chain/network/txid yang diproses dan klaim dalam transaksi yang sama yang mengkredit saldo internal pelanggan.\n\n## Aktifkan dan nonaktifkan semantik\n\nMenonaktifkan dompet mencegah aplikasi memprosesnya sebagai target setoran aktif; ini tidak menghapus alamat atau sejarahnya dan tidak dapat menghentikan transfer blockchain yang sudah dikirim oleh pengguna.\n\n> **DANGER:** Jangan pernah memberi tahu pengguna bahwa dana yang dikirim ke alamat yang tidak aktif akan dikembalikan secara otomatis. Transfer blockchain tidak dapat dibatalkan. Nonaktifkan hanya setelah menghapus alamat dari antarmuka pengguna Anda, dan tetap pertahankan prosedur pemulihan operasional untuk deposito yang terlambat.\n\nMengaktifkan kembali mempertahankan identitas dompet dan alamat yang sama. Jangan membuat pengganti hanya untuk mengubah label; label bukanlah pengenal penyelesaian.\n\n## Kasus tepi dompet statis\n\n| Situasi | Penanganan yang benar |\n|-----------|------------------|\n| Permintaan pembuatan duplikat | Terima dompet yang ada yang dikembalikan dan verifikasi tuple yang tersimpan alih-alih mengharapkan alamat baru. |\n| Beberapa deposito ke satu alamat | Buat baris deposit lokal terpisah untuk setiap transaksi `uuid`/`txid`; jangan pernah menandai dompet itu sendiri sebagai “dibayar.” |\n| Webhook duplikat | Kembalikan HTTP 200 setelah menemukan txid yang sudah dikomit; jangan pernah mengkredit lagi. |\n| Keterlambatan konfirmasi atau pengamatan ulang rantai | Tetap buat proses idempoten dan rekonsiliasi dari `/v1/static-wallet/transactions`. |\n| Deposit di bawah minimum konversi otomatis | Harapkan kredit mata uang sumber tanpa blok `convert` yang selesai. |\n| Konversi otomatis berhasil | Simpan nilai pembayaran sumber dan hasil `convert` target secara terpisah. |\n| Token salah atau jaringan salah | Jangan membuat kredit secara palsu. Catat bukti dan tingkatkan ke dukungan/pemulihan karena kemampuan pemulihan tergantung pada rantai tertentu. |\n| Rantai berbasis memo/tag | Tampilkan dan validasi setiap bidang tujuan yang dikembalikan oleh platform; alamat saja mungkin tidak cukup ketika memo diperlukan. |\n| Kunci AML | Jangan memberikan kredit kepada pengguna akhir sampai status yang berwenang dirilis melalui proses kepatuhan. |\n| Dompet dinonaktifkan setelah tampilan alamat | Hapus dari antarmuka pengguna segera, tetapi terus pantau peringatan operasional untuk transfer yang terlambat. |\n\n## Model rekonsiliasi\n\nJalankan pekerjaan berkala yang menelusuri `/v1/static-wallet/transactions`, melakukan upsert deposit berdasarkan txid, dan membandingkan `merchant_amount`, status, dan hasil konversi opsional mereka dengan buku besar internal Anda. Pengiriman webhook harus membuat rekonsiliasi cepat, tetapi rekonsiliasi harus membuatnya lengkap."
+  },
+  {
+    "slug": "converts",
+    "locale": "id",
+    "title": "Convert API",
+    "description": "Konversi antar mata uang kripto langsung dari saldo merchant Anda — dapatkan penawaran harga langsung dan eksekusi pada harga pasar.",
+    "headings": [
+      {
+        "level": 2,
+        "text": "Mendapatkan harga konversi",
+        "slug": "get-conversion-price"
+      },
+      {
+        "level": 3,
+        "text": "Parameter permintaan",
+        "slug": "request-parameters"
+      },
+      {
+        "level": 4,
+        "text": "Kolom respons",
+        "slug": "response-fields"
+      },
+      {
+        "level": 2,
+        "text": "Menjalankan konversi",
+        "slug": "execute-convert"
+      },
+      {
+        "level": 3,
+        "text": "Parameter permintaan",
+        "slug": "request-parameters-1"
+      },
+      {
+        "level": 4,
+        "text": "Kolom respons",
+        "slug": "response-fields-1"
+      },
+      {
+        "level": 4,
+        "text": "Status konversi",
+        "slug": "convert-statuses"
+      },
+      {
+        "level": 2,
+        "text": "Error",
+        "slug": "errors"
+      },
+      {
+        "level": 2,
+        "text": "Konversi otomatis untuk pembayaran masuk",
+        "slug": "automatic-conversion-of-incoming-payments"
+      },
+      {
+        "level": 3,
+        "text": "Kegagalan dan fallback konversi otomatis",
+        "slug": "auto-convert-failure-and-fallback"
+      },
+      {
+        "level": 3,
+        "text": "Uji penerimaan konversi otomatis",
+        "slug": "auto-convert-acceptance-tests"
+      },
+      {
+        "level": 2,
+        "text": "Kasus tepi konversi manual",
+        "slug": "manual-conversion-edge-cases"
+      }
+    ],
+    "markdown": "Convert API memungkinkan Anda menukar antar mata uang yang disimpan di saldo merchant Anda dengan harga pasar saat ini — mesin yang sama yang menggerakkan tab **Swap** di dashboard merchant, kini dapat dipanggil dari backend Anda.\n\n> **WARNING:** Endpoint Convert ditandatangani dengan **API key biasa** Anda — sama dengan yang digunakan untuk permintaan [Payment API](/api/payments), **bukan** Payout API key. Menjalankan konversi langsung mendebit dan mengkredit saldo merchant Anda, jadi perlakukan kunci ini dengan kehati-hatian yang sama seperti kredensial apa pun yang menggerakkan uang.\n\n## Mendapatkan harga konversi\n\nMengembalikan penawaran indikatif untuk konversi pada harga pasar saat ini — kurs efektif dan jumlah yang dihasilkan. Tidak ada yang didebit atau dicadangkan; panggil sesering yang Anda butuhkan sebelum mengeksekusi.\n\n`POST /v1/convert/price`\n\n### Parameter permintaan\n\n| Kolom | Tipe | Wajib | Deskripsi | Nilai |\n|-------|------|-------|-----------|-------|\n| `from_currency` | string | ya | Mata uang asal | `BTC`, `ETH`, `USDT`, `USDC`, `TRX`, `BNB`, `GRAM`, `SOL`, `POL`, `LTC`, `DASH`, `DOGE`, `ZEC`, `XRP`, `XMR` |\n| `to_currency` | string | ya | Mata uang tujuan. Harus berbeda dari `from_currency` | `USDT`, `USDC`, `BTC`, `ETH`, `TRX`, `BNB`, `GRAM`, `SOL`, `POL`, `LTC`, `DASH`, `DOGE`, `ZEC`, `XRP`, `XMR` |\n| `amount` | decimal | ya | Jumlah yang akan dikonversi, lebih besar dari `0` |  |\n| `amount_type` | string | ya | Sisi mana yang dirujuk `amount` | `from`, `to` |\n\n> **INFO:** `amount_type=from` membelanjakan tepat `amount` dalam `from_currency`. `amount_type=to` menerima tepat `amount` dalam `to_currency`.\n\n**🟢 200 OK** · `application/json`\n\n```json\n{\n  \"state\": 0,\n  \"result\": {\n    \"success\": true,\n    \"from_currency\": \"BTC\",\n    \"to_currency\": \"USDT\",\n    \"amount_type\": \"from\",\n    \"from_amount\": \"0.01000000\",\n    \"to_amount\": \"947.86690000\",\n    \"effective_rate\": \"94786.69000000\",\n    \"from_amount_usd\": \"947.87\",\n    \"to_amount_usd\": \"947.87\"\n  }\n}\n```\n\n#### Kolom respons\n\n| Kolom | Tipe | Deskripsi |\n|-------|------|-----------|\n| `success` | boolean | Apakah penawaran berhasil dihitung |\n| `from_currency` | string | Mata uang asal |\n| `to_currency` | string | Mata uang tujuan |\n| `amount_type` | string | Mencerminkan `amount_type` dari permintaan |\n| `from_amount` | string | Jumlah yang akan didebit dalam `from_currency` |\n| `to_amount` | string | Jumlah yang akan dikreditkan dalam `to_currency` |\n| `effective_rate` | string | Kurs yang diterapkan pada penawaran ini — 1 unit `from_currency` dalam `to_currency` (sudah termasuk penetapan harga platform) |\n| `from_amount_usd` | string \\| null | Setara USD dari `from_amount` |\n| `to_amount_usd` | string \\| null | Setara USD dari `to_amount` |\n\n- Harga ini **hanya bersifat indikatif** — harga pasar dapat berubah antara saat penawaran diberikan dan saat pemanggilan eksekusi.\n- Panggilan ini tidak mendebit atau mencadangkan saldo apa pun.\n\n> Use your project UUID and the endpoint-appropriate API key from the merchant dashboard.\n\n#### Interactive request: `POST /v1/convert/price`\n  - `from_currency` (enum, required): BTC,ETH,USDT,USDC,TRX,BNB,GRAM,SOL,POL,LTC,DASH,DOGE,ZEC,XRP,XMR\n  - `to_currency` (enum, required): USDT,USDC,BTC,ETH,TRX,BNB,GRAM,SOL,POL,LTC,DASH,DOGE,ZEC,XRP,XMR\n  - `amount` (decimal, required)\n  - `amount_type` (enum, required): from,to\n\n## Menjalankan konversi\n\nMengeksekusi konversi pada harga pasar saat ini dan memperbarui saldo merchant Anda. Tidak ada langkah terpisah untuk \"mengonfirmasi harga\" — panggil langsung endpoint ini dengan jumlah yang ingin Anda konversi.\n\n`POST /v1/convert`\n\n> **INFO:** **Idempotensi.** Mengulangi permintaan yang persis sama (`from_currency`, `to_currency`, `amount`, `amount_type` yang sama) dalam waktu sekitar satu menit setelah panggilan pertama akan mengembalikan konversi yang sudah ada alih-alih membuat konversi kedua. Setelah jendela waktu itu berakhir, permintaan yang identik akan diperlakukan sebagai konversi baru — jangan mencoba lagi secara membabi buta saat terjadi timeout tanpa terlebih dahulu memeriksa hasil panggilan sebelumnya.\n\n> **WARNING:** Endpoint ini dibatasi hingga **10 permintaan per menit** per pemanggil — lebih ketat daripada batas API umum — karena setiap panggilan menggerakkan saldo nyata.\n\n### Parameter permintaan\n\n| Kolom | Tipe | Wajib | Deskripsi | Nilai |\n|-------|------|-------|-----------|-------|\n| `from_currency` | string | ya | Mata uang asal | `BTC`, `ETH`, `USDT`, `USDC`, `TRX`, `BNB`, `GRAM`, `SOL`, `POL`, `LTC`, `DASH`, `DOGE`, `ZEC`, `XRP`, `XMR` |\n| `to_currency` | string | ya | Mata uang tujuan. Harus berbeda dari `from_currency` | `USDT`, `USDC`, `BTC`, `ETH`, `TRX`, `BNB`, `GRAM`, `SOL`, `POL`, `LTC`, `DASH`, `DOGE`, `ZEC`, `XRP`, `XMR` |\n| `amount` | decimal | ya | Jumlah yang akan dikonversi, lebih besar dari `0` |  |\n| `amount_type` | string | ya | Sisi mana yang dirujuk `amount` | `from`, `to` |\n\n**🟢 200 OK** · `application/json`\n\n```json\n{\n  \"state\": 0,\n  \"result\": {\n    \"id\": 12345,\n    \"type\": \"manual\",\n    \"status\": \"completed\",\n    \"from_currency\": \"BTC\",\n    \"to_currency\": \"USDT\",\n    \"from_amount\": \"0.01000000\",\n    \"requested_from_amount\": \"0.01000000\",\n    \"refund_amount\": null,\n    \"to_amount\": \"947.86690000\",\n    \"exchange_rate\": \"94786.69000000\",\n    \"fee_amount\": \"0.00000000\",\n    \"from_amount_usd\": \"947.87\",\n    \"to_amount_usd\": \"947.87\",\n    \"processed_at\": \"2026-01-20T15:30:24Z\",\n    \"created_at\": \"2026-01-20T15:30:22Z\"\n  }\n}\n```\n\n#### Kolom respons\n\n| Kolom | Tipe | Deskripsi |\n|-------|------|-----------|\n| `id` | int | ID pesanan konversi yang diberikan oleh sistem |\n| `type` | string | Selalu `manual` untuk API ini |\n| `status` | string | Status saat ini (lihat «Status konversi» di bawah) |\n| `from_currency` | string | Mata uang asal |\n| `to_currency` | string | Mata uang tujuan |\n| `from_amount` | string | Jumlah yang didebit dalam `from_currency` |\n| `requested_from_amount` | string \\| null | Jumlah asal yang awalnya Anda minta saat `amount_type = from`. `null` saat `amount_type = to` |\n| `refund_amount` | string \\| null | Bagian dari jumlah yang telah didebit sebelumnya, dikembalikan kepada Anda setelah eksekusi sebagian. `null` jika pesanan terisi penuh |\n| `to_amount` | string | Jumlah yang dikreditkan dalam `to_currency` |\n| `exchange_rate` | string | Kurs yang sebenarnya diterapkan pada konversi ini — 1 unit `from_currency` dalam `to_currency` (sudah termasuk penetapan harga platform) |\n| `fee_amount` | string | Biaya platform yang dikenakan pada konversi ini, dinyatakan dalam `from_currency` atau `to_currency` tergantung arah transaksi. Sudah tercermin dalam `exchange_rate` — ditampilkan untuk transparansi |\n| `from_amount_usd` | string \\| null | Setara USD dari `from_amount` |\n| `to_amount_usd` | string \\| null | Setara USD dari `to_amount` |\n| `processed_at` | string (ISO 8601) \\| null | Waktu konversi selesai dieksekusi. `null` selama masih diproses |\n| `created_at` | string (ISO 8601) | Waktu pesanan konversi dibuat |\n\n#### Status konversi\n\n| Status | Deskripsi |\n|--------|-----------|\n| `pending` | Dibuat, belum dikirim ke pasar |\n| `processing` | Saldo terkunci, pesanan ditempatkan di pasar |\n| `completed` | Sepenuhnya dieksekusi — `to_amount` telah dikreditkan ke saldo Anda |\n| `failed` | Tidak dapat dieksekusi — jumlah yang telah didebit sebelumnya dikembalikan secara otomatis |\n| `partially_completed` | Hanya untuk pasangan mata uang tanpa pasar langsung (dirutekan melalui mata uang perantara): tahap pertama selesai tetapi tahap kedua gagal. Anda dikreditkan mata uang perantara alih-alih `to_currency` — konversi lagi dari sana untuk mencapai target awal Anda |\n\n#### Interactive request: `POST /v1/convert`\n  - `from_currency` (enum, required): BTC,ETH,USDT,USDC,TRX,BNB,GRAM,SOL,POL,LTC,DASH,DOGE,ZEC,XRP,XMR\n  - `to_currency` (enum, required): USDT,USDC,BTC,ETH,TRX,BNB,GRAM,SOL,POL,LTC,DASH,DOGE,ZEC,XRP,XMR\n  - `amount` (decimal, required)\n  - `amount_type` (enum, required): from,to\n\n## Error\n\nSaat gagal, respons memiliki `state: 1` dan sebuah `error_code` — bersama untuk `/v1/convert/price` dan `/v1/convert`:\n\n**🔴 422 / 400** · `application/json`\n\n```json\n{\n  \"state\": 1,\n  \"error_code\": \"amount_too_small\",\n  \"errors\": {\n    \"amount\": \"Amount is too small for this conversion. Please increase the amount and try again.\"\n  }\n}\n```\n\n| `error_code` | Status HTTP | Deskripsi |\n|--------------|-------------|-----------|\n| `validation_failed` | 422 | Parameter tidak valid atau hilang, atau ditolak karena aturan bisnis (mis. saldo tidak cukup) — lihat kolom `errors` untuk detailnya |\n| `amount_too_small` | 422 | `amount` di bawah ukuran minimum yang dapat diperdagangkan untuk pasangan mata uang ini |\n| `convert_unavailable` | 400 | Konversi tidak dapat dieksekusi saat ini (data pasar tidak tersedia atau tidak ada rute antara kedua mata uang) — coba lagi sebentar lagi |\n| `internal_error` | 400 | Kesalahan server internal tak terduga saat memproses permintaan |\n\n## Konversi otomatis untuk pembayaran masuk\n\nKonversi otomatis adalah pengaturan proyek untuk faktur masuk dan kredit dompet statis. Ini dikonfigurasi di dasbor pedagang, bukan dengan menambahkan bidang ke `/v1/payment`. Setiap aturan memilih satu atau lebih mata uang sumber dan satu mata uang target.\n\nSaat konversi selesai, info pembayaran dan webhook pedagang dapat mencakup:\n\n```json\n{\n  \"payment_amount\": \"0.14800000\",\n  \"merchant_amount\": \"0.146520000000000000\",\n  \"payer_currency\": \"XMR\",\n  \"convert\": {\n    \"to_currency\": \"USDT\",\n    \"rate\": \"323.21000000\",\n    \"amount\": \"47.262015740000000000\"\n  }\n}\n```\n\nDomain jumlah sengaja dipisahkan:\n\n- `payment_amount` — apa yang terdeteksi di blockchain dalam mata uang pembayaran sumber;\n- `merchant_amount` — jumlah sumber bersih yang menjadi hak pedagang sebelum konversi;\n- `convert.amount` — jumlah yang dikreditkan dalam `convert.to_currency`;\n- `convert.rate` — kurs konversi yang dijalankan, bukan harga yang harus Anda hitung ulang secara lokal.\n\n> **WARNING:** Ketidakhadiran `convert` memiliki makna: konversi mungkin belum selesai, mungkin belum dikonfigurasi untuk sumber itu, atau mungkin jatuh kembali ke kredit mata uang sumber. Jangan pernah membuat jumlah target dari `/exchange-rates` atau harga pasar publik.\n\n### Kegagalan dan fallback konversi otomatis\n\nKonversi berada di hilir menerima pembayaran blockchain. Ketersediaan pasar, ukuran pesanan minimum, batas presisi, waktu habis pertukaran, dan likuiditas yang tidak cukup dapat menunda atau mencegah konversi.\n\n- Setoran di bawah minimum global/proyek melewati jalur konversi dan mengkredit mata uang sumber.\n- Kegagalan sementara dapat dicoba kembali secara asinkron.\n- Setoran besar atau yang tidak dapat diperdagangkan dapat kembali ke kredit dalam mata uang sumber setelah kebijakan percobaan ulang habis.\n- Oleh karena itu, sebuah pembayaran dapat tetap berlaku meskipun konversi ke mata uang target yang diinginkan tidak terjadi.\n\nIntegrasi Anda harus menyimpan pembayaran yang telah diverifikasi terlebih dahulu, kemudian mencocokkan mata uang yang sebenarnya dikreditkan dari info pembayaran, blok opsional `convert`, dan saldo pedagang. Jangan menahan pengakuan webhook pembayaran sambil menunggu sistem analitik atau notifikasi Anda sendiri.\n\n### Uji penerimaan konversi otomatis\n\nUji setidaknya: konversi langsung yang berhasil, konversi jembatan/multi-langkah, debu di bawah minimum, percobaan ulang sementara, fallback ke mata uang sumber, pembayaran kurang, pembayaran berlebih, webhook duplikat, `convert` hilang, dan rekonsiliasi setelah timeout ambigu.\n\n## Kasus tepi konversi manual\n\n- `/v1/convert/price` adalah pratinjau indikatif; pergerakan pasar dapat mengubah hasil eksekusi.\n- `amount_type: from` memperbaiki permintaan sisi sumber, sementara `amount_type: to` meminta jumlah sisi target. Jangan menukar maknanya saat menampilkan UI konfirmasi.\n- Pasangan tanpa pasar langsung dapat dialihkan melalui mata uang perantara. Jika hanya satu kaki yang selesai, `partially_completed` melaporkan kredit perantara.\n- Jika panggilan eksekusi mengalami timeout, lakukan rekonsiliasi sebelum mencoba lagi. Pesanan pasar dapat dieksekusi meskipun respons HTTP-nya hilang.\n- Perlakukan `failed` sebagai status untuk direkonsiliasi, bukan sebagai izin untuk menerapkan entri saldo kompensasi lokal; platform memiliki akuntansi debit/refund."
+  },
+  {
+    "slug": "directions",
+    "locale": "id",
+    "title": "Directions",
+    "description": "Retrieve the list of available deposit and withdrawal directions with their current statuses and fees.",
+    "headings": [
+      {
+        "level": 2,
+        "text": "List directions",
+        "slug": "list-directions"
+      },
+      {
+        "level": 3,
+        "text": "Request example",
+        "slug": "request-example"
+      },
+      {
+        "level": 3,
+        "text": "Response example",
+        "slug": "response-example"
+      },
+      {
+        "level": 3,
+        "text": "Response fields",
+        "slug": "response-fields"
+      },
+      {
+        "level": 3,
+        "text": "Direction statuses",
+        "slug": "direction-statuses"
+      },
+      {
+        "level": 3,
+        "text": "Withdrawal fee types",
+        "slug": "withdrawal-fee-types"
+      }
+    ],
+    "markdown": "The endpoint returns all supported currency + network pairs with their current statuses, limits, and estimated withdrawal fees. Use it to dynamically build a currency selector UI and show users the withdrawal cost upfront.\n\n## List directions\n\n`GET /v1/directions`\n\nNo authentication is required beyond the standard project signature. For a GET request, sign an empty body:\n`hash_hmac('sha256', base64_encode(''), $apiKey)`\n\n> **INFO:** Sign the request with an empty body:\n> `hash_hmac('sha256', base64_encode(''), $apiKey)`\n\n### Request example\n\n```bash\ncurl -X GET https://api.2328.io/api/v1/directions \\\n  -H \"project: YOUR_PROJECT_UUID\" \\\n  -H \"sign: YOUR_HMAC_SIGNATURE\"\n```\n\n### Response example\n\n```json\n{\n  \"state\": 0,\n  \"result\": [\n    {\n      \"network\": \"Tron\",\n      \"currency\": \"USDT\",\n      \"deposit_status\": \"active\",\n      \"withdrawal_status\": \"active\",\n      \"min_deposit\": \"1.000000000000000000\",\n      \"max_deposit\": \"50000.000000000000000000\",\n      \"min_withdrawal\": \"5.000000000000000000\",\n      \"max_withdrawal\": \"50000.000000000000000000\",\n      \"deposit_fee_percent\": \"1.00\",\n      \"withdrawal_fee\": \"2.500000000000000000\",\n      \"withdrawal_fee_type\": \"fixed\"\n    },\n    {\n      \"network\": \"Bitcoin\",\n      \"currency\": \"BTC\",\n      \"deposit_status\": \"inactive\",\n      \"withdrawal_status\": \"active\",\n      \"min_deposit\": \"0.000100000000000000\",\n      \"max_deposit\": \"2.000000000000000000\",\n      \"min_withdrawal\": \"0.000100000000000000\",\n      \"max_withdrawal\": \"2.000000000000000000\",\n      \"deposit_fee_percent\": \"1.00\",\n      \"withdrawal_fee\": null,\n      \"withdrawal_fee_type\": \"estimated\"\n    }\n  ]\n}\n```\n\n### Response fields\n\n| Field | Type | Description |\n|-------|------|-------------|\n| `network` | string | Network name (e.g. `Tron`, `Bitcoin`, `Ethereum`) |\n| `currency` | string | Currency code (e.g. `USDT`, `BTC`, `ETH`) |\n| `deposit_status` | string | Deposit availability status (see below) |\n| `withdrawal_status` | string | Withdrawal availability status (see below) |\n| `min_deposit` | string \\| null | Minimum deposit amount. `null` — no limit |\n| `max_deposit` | string \\| null | Maximum deposit amount. `null` — no limit |\n| `min_withdrawal` | string \\| null | Minimum withdrawal amount. `null` — no limit |\n| `max_withdrawal` | string \\| null | Maximum withdrawal amount. `null` — no limit |\n| `deposit_fee_percent` | string | Effective deposit fee percentage for the authorized project and this direction. For example, `1.00` means 1% |\n| `withdrawal_fee` | string \\| null | Estimated withdrawal fee in the direction's currency. `null` — not available yet |\n| `withdrawal_fee_type` | string | Fee type: `fixed`, `estimated`, or `unknown` (see below) |\n\n### Direction statuses\n\n| Status | Description |\n|--------|-------------|\n| `active` | Direction is fully operational |\n| `inactive` | Temporarily unavailable (maintenance) |\n| `disabled` | Not supported |\n\n> **WARNING:** If `deposit_status` or `withdrawal_status` is anything other than `active`, the corresponding operation will be rejected with a [`direction_disabled`](#direction-disabled-error) error. Use this endpoint to hide unavailable directions in your UI before the user attempts an operation.\n\n### Withdrawal fee types\n\n| Type | Description |\n|------|-------------|\n| `fixed` | Fixed fee amount in the `withdrawal_fee` field |\n| `estimated` | Estimated fee based on the current network fee. The final amount may differ slightly — use [`/v1/payout/calc`](/api/payouts#calculate-payout) for a precise quote |\n| `unknown` | No fee configured for this direction |"
+  },
+  {
+    "slug": "balance",
+    "locale": "id",
+    "title": "Saldo",
+    "description": "Dapatkan daftar akun merchant beserta saldo per mata uang.",
+    "headings": [
+      {
+        "level": 2,
+        "text": "Dapatkan saldo",
+        "slug": "get-balance"
+      },
+      {
+        "level": 3,
+        "text": "Field respon",
+        "slug": "response-fields"
+      },
+      {
+        "level": 3,
+        "text": "Contoh respon",
+        "slug": "response-example"
+      }
+    ],
+    "markdown": "Endpoint Balance mengembalikan semua akun merchant dalam project beserta saldo tersedia, ekuivalen USD, dan jumlah yang terkunci.\n\n## Dapatkan saldo\n\nMengembalikan daftar akun merchant. Permintaan tidak memiliki body — tanda tangan dihitung atas string kosong.\n\n### Field respon\n\nSetiap akun di `result` berisi:\n\n| Field | Tipe | Deskripsi |\n|-------|------|-------------|\n| `uuid` | string | UUID akun |\n| `status` | string | Status akun (`active`, `disabled`) |\n| `currency_code` | string | Mata uang akun |\n| `balance` | decimal | Saldo tersedia |\n| `balance_usd` | decimal | Saldo tersedia dalam USD |\n| `locked_balance` | decimal | Jumlah yang terkunci karena AML |\n\n### Contoh respon\n\n```json\n{\n  \"state\": 0,\n  \"result\": [\n    {\n      \"uuid\": \"abc123-def456-...\",\n      \"status\": \"active\",\n      \"currency_code\": \"USDT\",\n      \"balance\": \"1250.50\",\n      \"balance_usd\": \"1250.50\",\n      \"locked_balance\": \"0.00\"\n    },\n    {\n      \"uuid\": \"def456-abc789-...\",\n      \"status\": \"active\",\n      \"currency_code\": \"BTC\",\n      \"balance\": \"0.01320000\",\n      \"balance_usd\": \"1251.20\",\n      \"locked_balance\": \"0.00000000\"\n    }\n  ]\n}\n```\n\n> Use your project UUID and the endpoint-appropriate API key from the merchant dashboard.\n\n#### Interactive request: `GET /v1/balance`"
+  },
+  {
+    "slug": "exchange-rates",
+    "locale": "id",
+    "title": "Nilai Tukar",
+    "description": "Endpoint publik untuk mengambil nilai tukar saat ini antara fiat dan kripto.",
+    "headings": [
+      {
+        "level": 2,
+        "text": "Dapatkan nilai tukar",
+        "slug": "get-exchange-rates"
+      },
+      {
+        "level": 3,
+        "text": "Contoh respon",
+        "slug": "response-example"
+      },
+      {
+        "level": 3,
+        "text": "Cara membaca hasil",
+        "slug": "how-to-read-the-result"
+      },
+      {
+        "level": 2,
+        "text": "Contoh PHP",
+        "slug": "php-example"
+      },
+      {
+        "level": 2,
+        "text": "Contoh cURL",
+        "slug": "curl-example"
+      },
+      {
+        "level": 2,
+        "text": "Crypto pair prices",
+        "slug": "crypto-pair-prices"
+      },
+      {
+        "level": 3,
+        "text": "Response example",
+        "slug": "prices-response-example"
+      },
+      {
+        "level": 3,
+        "text": "Response fields",
+        "slug": "prices-response-fields"
+      },
+      {
+        "level": 3,
+        "text": "cURL example",
+        "slug": "prices-curl-example"
+      }
+    ],
+    "markdown": "Endpoint nilai tukar mengembalikan matriks nilai tukar saat ini antara semua mata uang yang didukung — baik fiat (USD, EUR, RUB, dll.) maupun kripto (BTC, ETH, USDT, dll.).\n\n> **INFO:** Ini adalah **endpoint publik**. Tidak memerlukan autentikasi dan tidak memerlukan header `project` atau `sign`.\n\n## Dapatkan nilai tukar\n\n`GET /v1/exchange-rates`\n\n### Contoh respon\n\n```json\n{\n  \"state\": 0,\n  \"result\": {\n    \"USD\": {\n      \"USD\": \"1.00000000\",\n      \"EUR\": \"0.86090000\",\n      \"RUB\": \"78.32190000\",\n      \"BTC\": \"0.00001055\",\n      \"USDT\": \"1.00000000\"\n    },\n    \"BTC\": {\n      \"USD\": \"94786.69000000\",\n      \"EUR\": \"81589.12000000\",\n      \"ETH\": \"29.02345678\",\n      \"USDT\": \"94786.69000000\"\n    }\n  }\n}\n```\n\n### Cara membaca hasil\n\nRespon adalah objek bersarang: `result[FROM][TO]` adalah nilai tukar untuk 1 unit `FROM` ke `TO`.\n\n- `result[\"USD\"][\"RUB\"] = 78.32` berarti 1 USD = 78.32 RUB\n- `result[\"BTC\"][\"USD\"] = 94786.69` berarti 1 BTC = $94.786,69\n\n## Contoh PHP\n\n```php\n<?php\n$ch = curl_init('https://api.2328.io/api/v1/exchange-rates');\ncurl_setopt_array($ch, [ CURLOPT_RETURNTRANSFER => true ]);\n\n$response = json_decode(curl_exec($ch), true);\n\nif ($response['state'] === 0) {\n    $rates = $response['result'];\n    $rubAmount = bcmul(100, $rates['USD']['RUB'], 2);\n    echo \"100 USD = {$rubAmount} RUB\\n\";\n}\n```\n\n## Contoh cURL\n\n```bash\ncurl https://api.2328.io/api/v1/exchange-rates\n```\n\n> **WARNING:** Nilai tukar diperbarui sering tetapi tidak dijamin untuk perdagangan. Selalu ambil ulang nilai tukar tepat sebelum membuat pembayaran atau penarikan untuk meminimalkan slippage.\n\n## Crypto pair prices\n\n`GET /v1/prices`\n\nPublic price feed for cryptocurrency pairs. No authentication required.\n\nReturns all supported pairs — direct coin→USDT pairs and synthetic cross-pairs via USDT (e.g. TRX→TON). Price already includes the platform markup.\n\n### Response example\n\n```json\n[\n  {\"from\": \"BTC\",  \"to\": \"USDT\", \"price\": \"105234.5\"},\n  {\"from\": \"ETH\",  \"to\": \"USDT\", \"price\": \"3812.08\"},\n  {\"from\": \"USDT\", \"to\": \"USDC\", \"price\": \"1.0012\"},\n  {\"from\": \"TRX\",  \"to\": \"TON\",  \"price\": \"0.000834\"}\n]\n```\n\n### Response fields\n\n| Field | Type | Description |\n|-------|------|-------------|\n| `from` | string | Source currency |\n| `to` | string | Target currency |\n| `price` | string | Rate: how many `to` units per 1 `from` unit |\n\n### cURL example\n\n```bash\ncurl https://api.2328.io/api/v1/prices\n```"
+  }
+]

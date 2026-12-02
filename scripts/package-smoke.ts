@@ -1,8 +1,8 @@
 import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { Client } from "@modelcontextprotocol/client";
+import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { VERSION } from "../src/version.js";
 
 const repository = resolve(import.meta.dir, "..");
@@ -70,7 +70,34 @@ try {
   } finally {
     await client.close();
   }
-  console.log(`Package smoke passed: 2328 ${installedVersion}, 15 scoped MCP tools`);
+
+  const docsEnvironment = Object.fromEntries(
+    Object.entries({
+      ...smokeEnvironment,
+      PROJECT_ID: "",
+      API_KEY: "",
+      PAYOUT_API_KEY: "",
+      LOG_LEVEL: "silent",
+    }).filter((entry): entry is [string, string] => typeof entry[1] === "string"),
+  );
+  const docsTransport = new StdioClientTransport({ command: executable, args: ["--docs-mcp"], env: docsEnvironment });
+  const docsClient = new Client({ name: "package-docs-smoke", version: VERSION });
+  try {
+    await docsClient.connect(docsTransport);
+    const docsTools = await docsClient.listTools();
+    const docsNames = docsTools.tools.map((tool) => tool.name);
+    if (docsTools.tools.length !== 4 || !docsNames.includes("search_docs")) {
+      throw new Error(`Installed docs MCP exposed an unexpected tool set: ${docsNames.join(", ")}`);
+    }
+    const index = await docsClient.readResource({ uri: "docs://2328/index" });
+    const first = index.contents[0];
+    if (!first || !("text" in first) || !first.text.includes("https://mcp.2328.io/doc")) {
+      throw new Error("Installed docs MCP did not return the bundled documentation index");
+    }
+  } finally {
+    await docsClient.close();
+  }
+  console.log(`Package smoke passed: 2328 ${installedVersion}, 15 scoped wallet tools, 4 public docs tools`);
 } finally {
   await rm(temporaryRoot, { recursive: true, force: true });
 }

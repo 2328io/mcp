@@ -1,0 +1,805 @@
+[
+  {
+    "slug": "general",
+    "locale": "tr",
+    "title": "Genel Bilgiler",
+    "description": "2328.io ile kripto para ödeme işleme ve çekim entegrasyonu için teknik şartname.",
+    "headings": [
+      {
+        "level": 2,
+        "text": "Başlarken",
+        "slug": "getting-started"
+      },
+      {
+        "level": 2,
+        "text": "Base URL",
+        "slug": "base-url"
+      },
+      {
+        "level": 2,
+        "text": "Neler yapabilirsiniz",
+        "slug": "what-you-can-do"
+      },
+      {
+        "level": 2,
+        "text": "Hız limitleri",
+        "slug": "rate-limits"
+      },
+      {
+        "level": 2,
+        "text": "Doğru entegrasyon desenini seçin",
+        "slug": "choose-the-right-integration-pattern"
+      },
+      {
+        "level": 2,
+        "text": "Entegrasyon sabitleri",
+        "slug": "integration-invariants"
+      },
+      {
+        "level": 2,
+        "text": "Saklanması önerilen veriler",
+        "slug": "recommended-data-to-persist"
+      },
+      {
+        "level": 2,
+        "text": "İşlem açıklaması",
+        "slug": "transaction-description"
+      }
+    ],
+    "markdown": "2328.io API dokümantasyonuna hoş geldiniz. Bu referans, kripto para ödeme işleme ve çekimleri uygulamanıza nasıl entegre edeceğinizi anlatır.\n\n## Başlarken\n\nEntegrasyona başlamak için:\n\n1. [2328.io](https://2328.io) üzerinde bir merchant hesabı ve proje oluşturun\n2. Proje ayarlarından **project UUID** ve **API key** değerlerini alın\n3. Çekim özelliğini kullanmayı planlıyorsanız ayrı bir **Payout API key** oluşturun\n4. İsteklerin nasıl imzalanacağını öğrenmek için [Authentication](/api/authentication) bölümünü okuyun\n5. İlk [Create Payment](/api/payments) çağrınızı yapın\n\n## Base URL\n\nTüm production API istekleri aşağıdaki base URL'i kullanır:\n\n```\nhttps://api.2328.io/api\n```\n\n> **WARNING:** Tüm istekler **HTTPS** üzerinden yapılmalıdır. HTTPS kullanmayan istekler engellenir.\n\n## Neler yapabilirsiniz\n\n2328.io API ile şunları yapabilirsiniz:\n\n- **Kripto ödemeleri kabul edin** — ödeme oturumları oluşturun ve müşterileri hosted checkout veya Telegram MiniApp'e yönlendirin\n- **Para çekin** — merchant bakiyenizden herhangi bir blockchain adresine programatik olarak çekim yapın\n- **Bakiye sorgulama** — para birimi başına satıcı hesap bakiyelerini, USD karşılıklarını ve AML tarafından kilitlenen tutarları görün\n- **Statik cüzdanlar kullanın** — bir kullanıcıya veya siparişe bağlı kalıcı yatırma adresleri oluşturun\n- **Döviz kurlarını alın** — fiat ve kripto çiftleri için gerçek zamanlı kurları alın\n- **Webhook alın** — ödeme durumu değiştiğinde anında bildirim alın\n## Hız limitleri\n\nAPI, **proje başına saniyede 10 isteğe** kadar izin verir. Limiti aşan istekler HTTP `429 Too Many Requests` yanıtı alır — geri çekilin ve yeniden deneyin.\n\n## Doğru entegrasyon desenini seçin\n\n| Gereksinim | Önerilen desen | Neden |\n|-------------|---------------------|-----|\n| Müşterinin nasıl ödeyeceğini seçmesine izin verin | Hosted checkout | Bir ödeme oluşturun ve `result.url`'ya yönlendirin; 2328.io şu anda mevcut yönleri gösterir. |\n| Müşteriyi kendi ödeme sayfanız içinde tutun | Doğrudan adres **H2H** invoice | Ödeme oluştururken `to_currency` ve `network` gönderin; döndürülen `address`, `payer_amount` ve `qr`'yi görüntüleyin. |\n| Tam olarak `25 USDT` veya `0.001 BTC` tahsil edin | Kripto para birimi cinsinden invoice | Kripto para birimini `currency`'ya koyun ve tam ondalık miktarı `amount`'ye girin. |\n| Her kullanıcıya tekrar kullanılabilir bir depozito adresi verin | Static wallet | Adres kalıcıdır ve birçok bağımsız depozitoyu alabilir. |\n| Gelen varlıkları tek bir bakiye para birimine normalleştirin | Auto-convert | Proje kurallarını kontrol panelinde yapılandırın ve dönüşüm tamamlandığında `convert` sonucunu kullanın. |\n| Mevcut bir merchant bakiyesini değiştirin | Manual convert | `/v1/convert/price` ile önizleyin, sonra `/v1/convert` ile yürütün. |\n| Fonları bir blok zinciri adresine gönderin | Ödeme | Ayrı Payout API anahtarını kullanın, önce hesaplayın ve ödeme durumunu mutabakata bağlayın. |\n\n> **INFO:** Hosted checkout ve H2H aynı Payment API’nin iki sunumudur. H2H daha zayıf veya imzasız bir ödeme oluşturmaz: backend yine invoice oluşturur, 2328.io yine adres ve durumu elinde tutar ve imzalı webhooks settlement için otoriter kalır.\n\n## Entegrasyon sabitleri\n\nBu kurallar her production entegrasyonu için geçerlidir:\n\n- **Yalnızca Backend** — API anahtarlarını tarayıcılar, mobil uygulamalar, günlükler, analizler ve destek ekran görüntülerinden uzak tutun.\n- **Ondalık dizgiler** — parayı dizge olarak gönderin ve saklayın. Kripto para birimi veya döviz kurları ile ikili kayan nokta aritmetiği kullanarak asla yuvarlama yapmayın.\n- **Değiştirilemez idempotency anahtarları** — ilk isteğin öncesinde `order_id` oluşturun ve istekle birlikte tüm isteği saklayın. Aynı `order_id` ile bir retry, değiştirilen alanları uygulamak yerine orijinal nesneyi döndürebilir.\n- **Webhook-öncelikli settlement** — yönlendirmeler, istemci yoklamaları, kullanıcı tarafından sağlanan işlem karmaları ve HTTP zaman aşımı ödeme kanıtı değildir.\n- **Doğrula, yineleneni kaldır, sonra değiştir** — HMAC’i doğrulayın, bir idempotency kaydını atomik olarak talep edin, siparişi/bakiye güncelleyin ve HTTP 200’ü hızlıca döndürün.\n- **Reconciliation** — kaybolan webhook kalıcı anlaşmazlığa yol açmasın diye ödeme, statik cüzdan ve ödeme durumunu periyodik olarak sorgulayın.\n- **Dinamik kullanılabilirlik** — para birimi/ağ çiftlerini `/v1/directions` ile doğrulayın; desteklenen bir varlık yine de tek yönlü bir yatırma veya çekme işlemi geçici olarak devre dışı olabilir.\n- **Açık durum politikası** — ürününüzün kısmi ödeme, fazla ödeme, süresi dolmuş işlem, AML kilidi, dönüştürme fallback ve belirsiz üst akış zaman aşımı durumlarını canlıya geçmeden önce nasıl yöneteceğine karar verin.\n\n## Saklanması önerilen veriler\n\nÖdemeler için en az `uuid`, `order_id`, orijinal istek gövdesi, `amount`, `currency`, `payer_currency`, `payer_amount`, `network`, `address`, `expires_at`, en son `payment_status`, `txid`, `payment_amount`, `merchant_amount`, isteğe bağlı `convert` bloğu ve doğrulanmış ham webhook payload saklayın.\n\nstatic wallets için cüzdanı `uuid`, adresi, para birimini, ağı, müşteri/hesap referansını, durumu ve geri arama URL'sini mevduat kayıtlarından ayrı tutun. Her mevduat kendi işlem `uuid`, `txid`, durumu, alınan miktarı, merchant miktarı ve dönüşüm sonucuna sahip olmalıdır.\n\n## İşlem açıklaması\n\n`description`, ödeme, statik cüzdan ve çekim oluştururken isteğe bağlıdır. En fazla 500 karakterlik bir dize veya `null` kabul eder. Baştaki ve sondaki boşluklar kaldırılır; boş değer `null` olur. Güvensiz işaretleme karakterleri ve kontrol karakterleri reddedilir; sekme ve satır sonlarına izin verilir.\n\nKimliği doğrulanmış API yanıtları kayıtlı `description` değerini veya `null` döndürür. Statik cüzdan açıklaması API ve geçmişte bulunur; herkese açık statik cüzdan formunda gösterilmez. Ödeme açıklaması ödeme formunda ödeyen kişiye gösterilir.\n\nWebhook’lar `description` içermez.\n\n`description` bir idempotency anahtarı değildir. Proje içinde ödeme ve çekim tekrarları `order_id` ile, statik cüzdan tekrarları ayrıca `currency` ve `network` ile eşleşir. Tekrar, ilk açıklamayı değiştirmeden döndürür. `order_id` içermeyen çekim yeni bir talep oluşturur.\n\nStatik cüzdan yatırımları, kimliği doğrulanmış işlem yanıtlarında ve satıcı geçmişinde cüzdanın açıklamasını devralır. Fonlar ortak bakiyeye girer: sonraki çekimde, `from_currency` kullanırken de `description: \"#client1\"` değerini tekrar gönderin. Alan, cüzdan `label` ve blokzincir `memo` alanlarından ayrıdır.\n\nGeçmiş, açıklamayı işlem satırlarında ve ayrıntılarda gösterir. `description` ve `orderId` filtreleri büyük/küçük harfe duyarsız alt dize aramaları yapar ve AND ile birleştirilir. CSV dışa aktarımı satıcının web oturumunu kullanır; `orderId`, `description`, `dateFrom`, `dateTo`, `category` ve `project` filtrelerini uygulayarak sayfalamadan bağımsız tüm eşleşmeleri aktarır. UTF-8 CSV bir Açıklama sütunu içerir; başlık ve etiketler satıcının dilindedir.\n\n```http\nGET /merchant/history/export?description=%23client1&dateFrom=2026-09-01&dateTo=2026-09-30&category=transactions&project=Main%20Store\n```"
+  },
+  {
+    "slug": "authentication",
+    "locale": "tr",
+    "title": "Kimlik Doğrulama ve İstek İmzalama",
+    "description": "API isteklerini project UUID ve API key kullanarak HMAC-SHA256 ile imzalayın.",
+    "headings": [
+      {
+        "level": 2,
+        "text": "API key'leri",
+        "slug": "api-keys"
+      },
+      {
+        "level": 2,
+        "text": "Gerekli header'lar",
+        "slug": "required-headers"
+      },
+      {
+        "level": 2,
+        "text": "İmza nasıl çalışır",
+        "slug": "how-the-signature-works"
+      },
+      {
+        "level": 2,
+        "text": "Uygulamalar",
+        "slug": "implementations"
+      },
+      {
+        "level": 3,
+        "text": "Gövdesiz istekler (GET)",
+        "slug": "bodyless-requests-get"
+      },
+      {
+        "level": 2,
+        "text": "Tam istek örneği",
+        "slug": "full-request-example"
+      },
+      {
+        "level": 2,
+        "text": "Webhook imzalarını doğrulama",
+        "slug": "verifying-webhook-signatures"
+      }
+    ],
+    "markdown": "Her API isteği (gelen webhook'lar hariç) project UUID'nizi ve bir istek imzasını taşımalıdır. İmza, isteğin sizden geldiğini ve yolda kimsenin değiştirmediğini kanıtlar.\n\n## API key'leri\n\n2328.io, aynı imzalama algoritmasını paylaşan ancak farklı endpoint'leri kapsayan **iki anahtar** kullanır:\n\n| Anahtar | Kullanım yeri |\n|---------|---------------|\n| **API key** | Ödemeler, statik cüzdanlar, bakiye, döviz kurları ve ödeme / statik cüzdan webhook'larının doğrulanması |\n| **Payout API key** | Tüm `/v1/payout/*` endpoint'leri ve çekim webhook'larının doğrulanması |\n\nHer iki anahtar da [2328.io](https://2328.io) üzerindeki proje ayarlarınızda yer alır. Aşağıdaki örneklerde \"API key\" genel olarak belirtilmiştir — çağırdığınız endpoint'e uygun olanını yerine koyun.\n\n> **INFO:** İki anahtarı **asla** karıştırmayın: bir çekim isteğini normal API key ile (veya bir ödeme isteğini payout key ile) imzalamak imza hatası döner.\n\n## Gerekli header'lar\n\n| Header | Tip | Gerekli | Açıklama |\n|--------|-----|---------|----------|\n| `Content-Type` | string | evet | Her zaman `application/json` |\n| `project` | string | evet | Project UUID'niz |\n| `sign` | string | evet | API key'iniz ile hesaplanan isteğin HMAC-SHA256 imzası |\n| `User-Agent` | string | evet | Uygulamanızı tanımlar (örn. `MyShop/1.4 (+https://myshop.example)`). `User-Agent` olmayan istekler engellenebilir. |\n\n## İmza nasıl çalışır\n\nİmzayı isteğin gövdesinin parmak izi gibi düşünün. Şu adımlarla oluşturulur:\n\n1. Gövdeyi JSON'a serileştirin (kompakt — fazladan boşluk yok).\n2. Bu JSON'u Base64 ile encode edin. Bu adım girdiyi diller arası normalleştirir — düz ASCII olduğunda her dil HMAC için aynı baytları üretir.\n3. API key'inizi kullanarak Base64 string'inin **HMAC-SHA256**'sını hesaplayın, sonra sonucu küçük harf hex'e dönüştürün.\n\nGövdesiz **GET** ve diğer istek türleri için JSON yerine boş bir string'i imzalayın.\n\n> **INFO:** Verilen bir API key için boş string imzası sabittir. Çok sayıda GET çağrısı yapıyorsanız bunu cache'leyebilirsiniz.\n\n## Uygulamalar\n\n#### php\n\n```php\n<?php\nfunction apiSign(array $data, string $apiKey): string {\n    $json = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);\n    $base64 = base64_encode($json);\n    return hash_hmac('sha256', $base64, $apiKey);\n}\n```\n\n#### js\n\n```js\nimport crypto from \"crypto\";\n\nexport function apiSign(data, apiKey) {\n  const json = JSON.stringify(data);\n  const base64 = Buffer.from(json).toString(\"base64\");\n  return crypto.createHmac(\"sha256\", apiKey).update(base64).digest(\"hex\");\n}\n```\n\n#### ts\n\n```ts\nimport { createHmac } from \"crypto\";\n\nexport function apiSign(data: object, apiKey: string): string {\n  const json = JSON.stringify(data);\n  const base64 = Buffer.from(json).toString(\"base64\");\n  return createHmac(\"sha256\", apiKey).update(base64).digest(\"hex\");\n}\n```\n\n#### python\n\n```python\nimport json\nimport hmac\nimport hashlib\nimport base64\n\ndef api_sign(data: dict, api_key: str) -> str:\n    # ensure_ascii=False keeps non-ASCII characters (Cyrillic, Chinese, …)\n    # as-is. Without it, Python escapes them to \\uXXXX and the signature\n    # diverges from PHP / Node / Go.\n    body = json.dumps(data, separators=(\",\", \":\"), ensure_ascii=False)\n    b64 = base64.b64encode(body.encode(\"utf-8\")).decode()\n    return hmac.new(api_key.encode(), b64.encode(), hashlib.sha256).hexdigest()\n```\n\n#### go\n\n```go\npackage sign\n\nimport (\n    \"bytes\"\n    \"crypto/hmac\"\n    \"crypto/sha256\"\n    \"encoding/base64\"\n    \"encoding/hex\"\n    \"encoding/json\"\n)\n\nfunc ApiSign(data any, apiKey string) (string, error) {\n    // json.Encoder with SetEscapeHTML(false) — without it, Go escapes <, >, &\n    // to \\u003c etc., which breaks compatibility with PHP / Node / Python.\n    var buf bytes.Buffer\n    enc := json.NewEncoder(&buf)\n    enc.SetEscapeHTML(false)\n    if err := enc.Encode(data); err != nil {\n        return \"\", err\n    }\n    // Encoder appends a trailing newline — drop it.\n    body := bytes.TrimRight(buf.Bytes(), \"\\n\")\n\n    b64 := base64.StdEncoding.EncodeToString(body)\n    h := hmac.New(sha256.New, []byte(apiKey))\n    h.Write([]byte(b64))\n    return hex.EncodeToString(h.Sum(nil)), nil\n}\n```\n\n### Gövdesiz istekler (GET)\n\nBoş gövdeli istekler için (örn. `GET /v1/payout/status/{uuid}`), boş bir string'i imzalayın:\n\n#### curl\n\n```curl\nSIGN=$(printf '' | openssl dgst -sha256 -hmac \"$API_KEY\" -hex | awk '{print $NF}')\n```\n\n#### php\n\n```php\n$sign = hash_hmac('sha256', base64_encode(''), $apiKey);\n```\n\n#### js\n\n```js\nimport { createHmac } from \"crypto\";\n\nconst sign = createHmac(\"sha256\", apiKey)\n  .update(Buffer.from(\"\").toString(\"base64\"))\n  .digest(\"hex\");\n```\n\n#### ts\n\n```ts\nimport { createHmac } from \"crypto\";\n\nconst sign: string = createHmac(\"sha256\", apiKey)\n  .update(Buffer.from(\"\").toString(\"base64\"))\n  .digest(\"hex\");\n```\n\n#### python\n\n```python\nimport hmac\nimport hashlib\nimport base64\n\nsign = hmac.new(\n    api_key.encode(),\n    base64.b64encode(b\"\").decode().encode(),\n    hashlib.sha256,\n).hexdigest()\n```\n\n#### go\n\n```go\npackage sign\n\nimport (\n    \"crypto/hmac\"\n    \"crypto/sha256\"\n    \"encoding/base64\"\n    \"encoding/hex\"\n)\n\nfunc EmptyBodySign(apiKey string) string {\n    b64 := base64.StdEncoding.EncodeToString([]byte(\"\"))\n    h := hmac.New(sha256.New, []byte(apiKey))\n    h.Write([]byte(b64))\n    return hex.EncodeToString(h.Sum(nil))\n}\n```\n\n## Tam istek örneği\n\n#### curl\n\n```curl\ncurl -X POST https://api.2328.io/api/v1/payment \\\n  -H \"Content-Type: application/json\" \\\n  -H \"User-Agent: MyShop/1.0 (+https://myshop.example)\" \\\n  -H \"project: YOUR_PROJECT_UUID\" \\\n  -H \"sign: YOUR_HMAC_SIGNATURE\" \\\n  -d '{\"amount\":\"100.00\",\"currency\":\"USD\",\"order_id\":\"ORDER-123\",\"description\":\"#client1\"}'\n```\n\n#### php\n\n```php\n<?php\nfunction apiSign(string $body, string $apiKey): string {\n    return hash_hmac('sha256', base64_encode($body), $apiKey);\n}\n\n$project = 'YOUR_PROJECT_UUID';\n$apiKey  = 'YOUR_API_KEY';\n\n$data = [\n    'amount'   => '100.00',\n    'currency' => 'USD',\n    'order_id' => 'ORDER-123',\n    'description' => '#client1',\n];\n\n$body = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);\n$sign = apiSign($body, $apiKey);\n\n$ch = curl_init('https://api.2328.io/api/v1/payment');\ncurl_setopt_array($ch, [\n    CURLOPT_RETURNTRANSFER => true,\n    CURLOPT_POST => true,\n    CURLOPT_POSTFIELDS => $body,\n    CURLOPT_HTTPHEADER => [\n        'Content-Type: application/json',\n        'User-Agent: MyShop/1.0 (+https://myshop.example)',\n        \"project: $project\",\n        \"sign: $sign\",\n    ],\n]);\n\n$response = json_decode(curl_exec($ch), true);\n```\n\n#### js\n\n```js\nimport { createHmac } from \"crypto\";\n\nfunction apiSign(body, apiKey) {\n  const base64 = Buffer.from(body, \"utf8\").toString(\"base64\");\n  return createHmac(\"sha256\", apiKey).update(base64).digest(\"hex\");\n}\n\nconst data = {\n  amount: \"100.00\",\n  currency: \"USD\",\n  order_id: \"ORDER-123\",\n  description: \"#client1\",\n};\n\nconst body = JSON.stringify(data);\nconst sign = apiSign(body, process.env.API_KEY);\n\nconst res = await fetch(\"https://api.2328.io/api/v1/payment\", {\n  method: \"POST\",\n  headers: {\n    \"Content-Type\": \"application/json\",\n    \"User-Agent\": \"MyShop/1.0 (+https://myshop.example)\",\n    project: process.env.PROJECT_UUID,\n    sign,\n  },\n  body,\n});\n\nconst json = await res.json();\n```\n\n#### ts\n\n```ts\nimport { createHmac } from \"crypto\";\n\nfunction apiSign(body: string, apiKey: string): string {\n  const base64 = Buffer.from(body, \"utf8\").toString(\"base64\");\n  return createHmac(\"sha256\", apiKey).update(base64).digest(\"hex\");\n}\n\ntype CreatePaymentBody = {\n  amount: string;\n  currency: string;\n  order_id: string;\n  description?: string | null;\n};\n\ntype CreatePaymentResponse = { state: number; result: unknown };\n\nconst data: CreatePaymentBody = {\n  amount: \"100.00\",\n  currency: \"USD\",\n  order_id: \"ORDER-123\",\n  description: \"#client1\",\n};\n\nconst body = JSON.stringify(data);\nconst sign = apiSign(body, process.env.API_KEY!);\n\nconst res = await fetch(\"https://api.2328.io/api/v1/payment\", {\n  method: \"POST\",\n  headers: {\n    \"Content-Type\": \"application/json\",\n    \"User-Agent\": \"MyShop/1.0 (+https://myshop.example)\",\n    project: process.env.PROJECT_UUID!,\n    sign,\n  },\n  body,\n});\n\nconst json = (await res.json()) as CreatePaymentResponse;\n```\n\n#### python\n\n```python\nimport json\nimport hmac\nimport hashlib\nimport base64\nimport httpx\n\ndef api_sign(body: str, api_key: str) -> str:\n    b64 = base64.b64encode(body.encode(\"utf-8\")).decode()\n    return hmac.new(api_key.encode(), b64.encode(), hashlib.sha256).hexdigest()\n\ndata = {\n    \"amount\": \"100.00\",\n    \"currency\": \"USD\",\n    \"order_id\": \"ORDER-123\",\n    \"description\": \"#client1\",\n}\n\nbody = json.dumps(data, separators=(\",\", \":\"), ensure_ascii=False)\nsign = api_sign(body, API_KEY)\n\nr = httpx.post(\n    \"https://api.2328.io/api/v1/payment\",\n    headers={\n        \"Content-Type\": \"application/json\",\n        \"User-Agent\": \"MyShop/1.0 (+https://myshop.example)\",\n        \"project\": PROJECT_UUID,\n        \"sign\": sign,\n    },\n    content=body.encode(\"utf-8\"),\n)\nresponse = r.json()\n```\n\n#### go\n\n```go\npackage main\n\nimport (\n    \"bytes\"\n    \"crypto/hmac\"\n    \"crypto/sha256\"\n    \"encoding/base64\"\n    \"encoding/hex\"\n    \"encoding/json\"\n    \"net/http\"\n)\n\nfunc ApiSign(body []byte, apiKey string) string {\n    b64 := base64.StdEncoding.EncodeToString(body)\n    h := hmac.New(sha256.New, []byte(apiKey))\n    h.Write([]byte(b64))\n    return hex.EncodeToString(h.Sum(nil))\n}\n\nfunc marshalCanonical(v any) ([]byte, error) {\n    var buf bytes.Buffer\n    enc := json.NewEncoder(&buf)\n    enc.SetEscapeHTML(false)\n    if err := enc.Encode(v); err != nil {\n        return nil, err\n    }\n    return bytes.TrimRight(buf.Bytes(), \"\\n\"), nil\n}\n\nfunc main() {\n    data := struct {\n        Amount   string `json:\"amount\"`\n        Currency string `json:\"currency\"`\n        OrderID  string `json:\"order_id\"`\n        Description string `json:\"description\"`\n    }{\n        Amount:   \"100.00\",\n        Currency: \"USD\",\n        OrderID:  \"ORDER-123\",\n        Description: \"#client1\",\n    }\n\n    body, err := marshalCanonical(data)\n    if err != nil {\n        panic(err)\n    }\n    sign := ApiSign(body, apiKey)\n\n    req, _ := http.NewRequest(\"POST\",\n        \"https://api.2328.io/api/v1/payment\",\n        bytes.NewReader(body))\n    req.Header.Set(\"Content-Type\", \"application/json\")\n    req.Header.Set(\"User-Agent\", \"MyShop/1.0 (+https://myshop.example)\")\n    req.Header.Set(\"project\", projectUUID)\n    req.Header.Set(\"sign\", sign)\n\n    resp, err := http.DefaultClient.Do(req)\n    if err != nil {\n        panic(err)\n    }\n    defer resp.Body.Close()\n}\n```\n\n> **DANGER:** **API key'inizi asla istemci tarafı kodda açığa çıkarmayın.** İstekleri backend'inizde imzalayın. Sızdırılan bir API key, herkese merchant hesabınıza tam erişim verir.\n\n## Webhook imzalarını doğrulama\n\n2328.io size bir webhook gönderdiğinde, aynı algoritma ters yönde çalışır:\n\n1. Payload'dan `sign` alanını çıkarın.\n2. Kalan alanları JSON'a encode edin (kompakt, boşluksuz).\n3. Bu string'i Base64 ile encode edin.\n4. Uygun anahtarla `HMAC-SHA256` hesaplayın.\n5. Bunu, alınan `sign` ile **sabit zamanlı** karşılaştırma kullanarak (`hash_equals`, `crypto.timingSafeEqual`, `hmac.compare_digest`, `subtle.ConstantTimeCompare`, `OpenSSL.fixed_length_secure_compare`) karşılaştırın.\n\nİmzalama anahtarı webhook kaynağına bağlıdır:\n\n| Webhook | Doğrulama anahtarı |\n|---------|---------------------|\n| Ödeme / statik cüzdan webhook'ları (`/v1/payment`, `/v1/static-wallet`) | **API key** |\n| Çekim webhook'ları (`/v1/payout`) | **Payout API key** |\n\n> **WARNING:** **Sık karşılaşılan doğrulama tuzakları.** JSON kodlayıcınız gönderenin ürettiği **birebir aynı baytları** üretmelidir — aksi halde Base64 farklılaşır ve imza eşleşmez.\n> \n> - **Go**: `json.NewEncoder` ile `SetEscapeHTML(false)` kullanın. Varsayılan `json.Marshal`, `<`, `>`, `&` karakterlerini `<` olarak escape eder ve imzayı bozar.\n> - **Python**: `json.dumps` çağrısına `ensure_ascii=False` geçirin. Bu olmadan, ASCII olmayan karakterler (Kiril, Çince, …) `\\uXXXX` olarak escape edilir.\n> - **Kompakt JSON**: alanlar arasında boşluk olmamalı (Python'da `separators=(\",\", \":\")`).\n> - **Alan sırası** (Go): düz bir `map[string]any` yeniden kodlamada anahtarları rastgeleleştirir. `json.RawMessage`, sıralı bir struct kullanın ya da `sign` alanını ham baytlardan çıkarın.\n> \n> Doğrulama hâlâ başarısız oluyorsa, payload üzerinde `apiSign` fonksiyonunu kendiniz çalıştırın — alınan `sign` ile aynı hex dizesini üretmelidir.\n\n> **INFO:** **Geçerli bir imza yeniden oynatmaları (replay) engellemez.** Yalnızca webhook'un 2328.io'dan geldiğini kanıtlar — bir saldırganın *yakalanmış* bir webhook'u sonradan tekrar göndermesini engellemez. Fonları alacaklandırmadan önce her zaman `uuid` (veya statik cüzdanlar için `txid`) ile idempotency kontrolü yapın. İmza eksik veya yanlışsa HTTP `401` ile reddedin.\n\nTam kod örnekleri **[Webhook Notifications](/api/webhooks#verifying-the-signature)** sayfasındadır. Yeniden deneme yönetimi ve idempotency kuralları [En iyi uygulamalar](/api/webhooks#best-practices) bölümünde bulunur."
+  },
+  {
+    "slug": "references",
+    "locale": "tr",
+    "title": "Referanslar",
+    "description": "2328.io API'sinde kullanılan ağ kodları, para birimi-ağ eşlemeleri ve ödeme durum değerleri.",
+    "headings": [
+      {
+        "level": 2,
+        "text": "Ağ kodları",
+        "slug": "network-codes"
+      },
+      {
+        "level": 2,
+        "text": "Para birimi-ağ eşlemesi",
+        "slug": "currency-network-mapping"
+      },
+      {
+        "level": 2,
+        "text": "Ödeme durumları",
+        "slug": "payment-statuses"
+      },
+      {
+        "level": 3,
+        "text": "Durum işleme politikası",
+        "slug": "status-handling-policy"
+      },
+      {
+        "level": 2,
+        "text": "Çekim durumları",
+        "slug": "payout-statuses"
+      },
+      {
+        "level": 2,
+        "text": "Çekim hata türleri",
+        "slug": "payout-error-types"
+      },
+      {
+        "level": 2,
+        "text": "Onay ilerlemesi",
+        "slug": "confirmation-progress"
+      }
+    ],
+    "markdown": "Bu sayfa, API istek ve yanıtlarında kullanılan tüm referans değerlerini listeler.\n\n## Ağ kodları\n\nBu kodlar, `network` alanının bulunduğu her yerde kullanılır:\n\n| Kod | Ağ |\n|-----|-----|\n| `TRX-TRC20` | Tron TRC-20 |\n| `BSC-BEP20` | BNB Smart Chain |\n| `ETH-ERC20` | Ethereum (ERC-20) |\n| `BASE` | Base |\n| `AVAX-C` | Avalanche C-Chain |\n| `POL-MATIC` | Polygon (Matic) |\n| `TON` | TON |\n| `BTC` | Bitcoin |\n| `LTC` | Litecoin |\n| `DASH` | Dash |\n| `SOL` | Solana |\n| `DOGE` | Dogecoin |\n| `ZEC` | Zcash |\n| `XRP` | XRP Ledger |\n| `XMR` | Monero |\n\n## Para birimi-ağ eşlemesi\n\nHer para birimi yalnızca bir alt küme ağda kullanılabilir. Geçerli bir kombinasyon seçmek için bu tabloyu kullanın:\n\n| Para birimi | İzin verilen ağlar |\n|-------------|--------------------|\n| `USDT` | TRX-TRC20, BSC-BEP20, ETH-ERC20, BASE, AVAX-C, POL-MATIC, TON, SOL |\n| `USDC` | BSC-BEP20, ETH-ERC20, BASE, AVAX-C, POL-MATIC, SOL |\n| `BTC` | BTC |\n| `ETH` | ETH-ERC20, BASE |\n| `BNB` | BSC-BEP20 |\n| `TRX` | TRX-TRC20 |\n| `LTC` | LTC |\n| `DASH` | DASH |\n| `GRAM` | TON |\n| `AVAX` | AVAX-C |\n| `POL` | POL-MATIC |\n| `SOL` | SOL |\n| `DOGE` | DOGE |\n| `ZEC` | ZEC |\n| `XRP` | XRP |\n| `XMR` | XMR |\n\n`GRAM`, TON yerel para birimi için kanonik varlık kodudur. Ödeme, statik-cüzdan ve ödeme oluşturma API’leri şu anda eski `TON` girişini kabul eder ve bunu `GRAM` olarak normalize eder; entegrasyonlar API tarafından döndürülen kanonik değeri saklamalı ve işlemede kullanmalıdır. Polygon’un yerel varlığı `POL` iken, ağ kodu `POL-MATIC`’dir. Ağ kodu olarak `MATIC` gönderilmemelidir.\n\nEtkin yönler, operasyonel yapılandırmadır ve bu katalogdan bağımsız olarak değişebilir. Seçenekleri sunmadan önce `/v1/directions` sorgulayın; bu tabloyu geçerli kod haritası olarak kabul edin, her çiftin şu anda etkin olduğuna dair bir garanti olarak değil.\n\n## Ödeme durumları\n\nÖdemelerdeki `payment_status` alanı ve `/v1/payment/list` filtresi aşağıdaki değerleri alır:\n\n| Durum | Açıklama |\n|-------|----------|\n| `pending` | Oluşturuldu, başlatılmayı bekliyor |\n| `check` | Müşteriden ödeme bekleniyor |\n| `awaiting_confirmation` | Ödeyenin işlemi ağda görülüyor, onaylar bekleniyor |\n| `paid` | Başarıyla ödendi |\n| `underpaid_check` | Eksik ödendi (yükleme yapılabilir) |\n| `underpaid` | Eksik ödendi |\n| `overpaid` | Fazla ödendi (alacaklandırıldı) |\n| `cancel` | İptal edildi / süresi doldu |\n| `aml_lock` | AML nedeniyle işlem bloke edildi |\n\n> **INFO:** Başarılı bir ödemeyi dinlerken hem `paid` hem de `overpaid` durumlarını başarılı olarak değerlendirmeli ve müşterinin siparişini alacaklandırmalısınız.\n\n### Durum işleme politikası\n\n| Durum | Siparişi yerine getir? | Beklemeye devam et? | Operasyonel işlem |\n|--------|----------------|-------------------|--------------------|\n| `pending` / `check` | Hayır | Evet, sona kadar | Bekleyen durumu göster ve normal şekilde mutabakat yap. |\n| `awaiting_confirmation` | Hayır | Evet, onaylanana kadar | `confirmations` ile onay bekleme durumunu gösterin; `txid` zaten biliniyor. |\n| `underpaid_check` | Varsayılan olarak hayır | Evet, ek ödeme gelebilir | Her txid'yi idempotent olarak sakla ve kalan ödeme iş akışını göster. |\n| `paid` | Evet, bir kez | Hayır | Doğrulanmış olaydan atomik olarak yerine getir. |\n| `overpaid` | Evet, bir kez | Hayır | merchant politikası için fazla/gerçek tutarları yerine getir ve sakla. |\n| `underpaid` | Ürüne özel | Hayır | Açık kısmi ödeme/manuel inceleme politikasını uygula. |\n| `cancel` | Hayır | Hayır | Süresi dolmuş/iptal edilmiş olarak işaretle, ancak sonraki zincir üzeri kanıtları yükselt. |\n| `aml_lock` | Hayır | Otomatik yerine getirme yok | Uyumluluk/destek incelemesi; değeri otomatik olarak serbest bırakmayın. |\n\nDurumlar, platformun ödeme hakkındaki görüşünü tanımlar. Bunlar, yerel yerine getirme durumunuzun yerine geçmez. Hem geri ödenmiş, hem manuel olarak incelenmiş, hem de zaten yerine getirilmiş siparişin eski bir webhook tarafından bozulmasını önlemek için her ikisini de saklayın.\n\n`/v1/payment/list` istek filtresi şu anda `pending`, `check`, `awaiting_confirmation`, `paid`, `underpaid_check`, `underpaid`, `overpaid` ve `cancel`’yi kabul etmektedir. AML kilitli bir ödeme diğer ödeme uç noktaları tarafından iade edilebilse de `aml_lock` filtresi olarak kabul edilmez.\n\n## Çekim durumları\n\n`/v1/payout` ve `/v1/payout/status/{uuid}` üzerindeki `status` alanı şu değerlerden birini alır:\n\n| Durum | Açıklama |\n|-------|----------|\n| `pending` | Oluşturuldu, işlenmeyi bekliyor |\n| `awaiting_confirmation` | Ağa yayınlandı, onaylar bekleniyor — `txid` dolu |\n| `completed` | Başarıyla tamamlandı — `txid` ayarlandı |\n| `failed` | Gönderim hatası — bkz. `error_type` |\n| `cancelled` | İptal edildi |\n\n## Çekim hata türleri\n\nBir çekim `status = failed` olduğunda `error_type` alanı nedeni açıklar:\n\n| Kod | Açıklama |\n|-----|----------|\n| `aml_risk` | Çekim AML risk kontrolleri tarafından engellendi (alıcı adres yüksek riskli olarak işaretlendi) |\n\n## Onay ilerlemesi\n\nBir işlem zincire ulaştığı ancak henüz kesinleşmediği sürece ödeme bilgisi, payout durumu ve her iki webhook türü de bir `confirmations` nesnesi taşır:\n\n```json\n\"confirmations\": {\n  \"current\": 3,\n  \"required\": 20\n}\n```\n\n| Alan | Tip | Açıklama |\n|-------|------|-------------|\n| `current` | int | Payload oluşturulduğu anda sayılan onay sayısı |\n| `required` | int | Fonların kesin sayılması için bu ağın gerektirdiği onay sayısı |\n\nİşlem hash'i bilinmediği sürece nesne gönderilmez ve `required` değeri ağa bağlıdır — sabit kodlamak yerine payload'dan okuyun.\n\n> **WARNING:** `confirmations` yalnızca arayüzünüz için ilerleme bilgisidir. Mutabakatı yalnızca durum bildirir — ödemelerde `paid` / `overpaid`, payout'larda `completed` — asla `current >= required` koşulu değil."
+  },
+  {
+    "slug": "webhooks",
+    "locale": "tr",
+    "title": "Webhook Bildirimleri",
+    "description": "HMAC ile imzalanmış webhook'lar üzerinden gerçek zamanlı ödeme ve çekim durumu güncellemeleri alın.",
+    "headings": [
+      {
+        "level": 2,
+        "text": "İstek formatı",
+        "slug": "request-format"
+      },
+      {
+        "level": 2,
+        "text": "Payload",
+        "slug": "payload"
+      },
+      {
+        "level": 3,
+        "text": "Başarılı ödeme",
+        "slug": "successful-payment"
+      },
+      {
+        "level": 3,
+        "text": "Onay bekleniyor",
+        "slug": "awaiting-confirmation"
+      },
+      {
+        "level": 3,
+        "text": "İptal edilmiş / başarısız ödeme",
+        "slug": "cancelled-failed-payment"
+      },
+      {
+        "level": 3,
+        "text": "Alan referansı",
+        "slug": "field-reference"
+      },
+      {
+        "level": 2,
+        "text": "İmzayı doğrulama",
+        "slug": "verifying-the-signature"
+      },
+      {
+        "level": 2,
+        "text": "Çekim webhook'ları",
+        "slug": "payout-webhooks"
+      },
+      {
+        "level": 3,
+        "text": "Payload",
+        "slug": "payload-payout"
+      },
+      {
+        "level": 3,
+        "text": "Alan referansı",
+        "slug": "field-reference-payout"
+      },
+      {
+        "level": 2,
+        "text": "En iyi uygulamalar",
+        "slug": "best-practices"
+      },
+      {
+        "level": 2,
+        "text": "Teslimat ve işleme sözleşmesi",
+        "slug": "delivery-and-processing-contract"
+      },
+      {
+        "level": 3,
+        "text": "Önerilen idempotency anahtarları",
+        "slug": "recommended-idempotency-keys"
+      },
+      {
+        "level": 2,
+        "text": "Sipariş ve reconciliation",
+        "slug": "ordering-and-reconciliation"
+      },
+      {
+        "level": 2,
+        "text": "Webhook uç nokta güvenliği",
+        "slug": "webhook-endpoint-security"
+      }
+    ],
+    "markdown": "2328.io sistemi, bir ödeme durumu her değiştiğinde `url_callback` adresinize bir webhook gönderir. Başarılı ödemeler hakkında bildirim almanın önerilen yolu budur.\n\n## İstek formatı\n\n- **Method:** `POST`\n- **Content-Type:** `application/json`\n- **İmza:** istek gövdesindeki `sign` alanı\n\n## Payload\n\nÖdeme webhook’u, `/v1/payment/info` yanıtını `description` alanı olmadan izler; `tx_explorer_url` ve doğrulama alanı `sign` içerir. Statik cüzdan ve çekim webhook’ları da `description` içermez.\n\n### Başarılı ödeme\n\n```json\n{\n  \"uuid\": \"db17d490-15b6-47b9-9015-91d1d8b119f2\",\n  \"order_id\": \"ORDER-12345\",\n  \"amount\": \"180.00000000\",\n  \"currency\": \"RUB\",\n  \"url\": \"https://go.2328.io/db17d490-15b6-47b9-9015-91d1d8b119f2\",\n  \"expires_at\": \"2026-05-09T16:56:58+03:00\",\n  \"created_at\": \"2026-05-09T15:56:58+03:00\",\n  \"payer_currency\": \"TON\",\n  \"payer_amount\": \"0.95256917\",\n  \"network\": \"TON\",\n  \"address\": \"UQA0RevhkCQx-EltyNgPPeG8dqtnCz7ZslOzMdNQlLxVaNBb\",\n  \"payment_status\": \"paid\",\n  \"txid\": \"41c2a327323480af8e705d05deb09c238a41779928832abef4bb77c862357b11\",\n  \"tx_explorer_url\": \"https://tonviewer.com/transaction/41c2a327323480af8e705d05deb09c238a41779928832abef4bb77c862357b11\",\n  \"payment_amount\": \"0.95256917\",\n  \"merchant_amount\": \"0.949711462490000000\",\n  \"confirmations\": {\n    \"current\": 20,\n    \"required\": 20\n  },\n  \"amount_usd\": \"2.41324380\",\n  \"exchange_rate\": \"0.01340691\",\n  \"sign\": \"6f8c15b6e53b506d5bfa38ed3fb3b50697af73434262153c02e412541372f04d\"\n}\n```\n\n### Onay bekleniyor\n\nÖdeyenin işlemi ağda görülür görülmez bir kez gönderilir. Ödeme henüz tamamlanmamıştır: `txid` bilinir, `payment_amount` ve `merchant_amount` ise hâlâ `null`'dur.\n\n```json\n{\n  \"uuid\": \"7f6c1b6f-1c1a-4f2b-9a44-2a2f0d4a5b31\",\n  \"order_id\": \"ORDER-12345\",\n  \"amount\": \"2500.00000000\",\n  \"currency\": \"RUB\",\n  \"url\": \"https://go.2328.io/7f6c1b6f-1c1a-4f2b-9a44-2a2f0d4a5b31\",\n  \"expires_at\": \"2026-05-09T16:56:58+03:00\",\n  \"created_at\": \"2026-05-09T15:56:58+03:00\",\n  \"payer_currency\": \"USDT\",\n  \"payer_amount\": \"33.51727500\",\n  \"network\": \"TRX-TRC20\",\n  \"address\": \"TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t\",\n  \"payment_status\": \"awaiting_confirmation\",\n  \"txid\": \"9242e533703704ef3eaba840f70b4a26333e72c943377ee375fea17badb53def\",\n  \"payment_amount\": null,\n  \"merchant_amount\": null,\n  \"confirmations\": {\n    \"current\": 3,\n    \"required\": 20\n  },\n  \"amount_usd\": \"33.51727500\",\n  \"exchange_rate\": \"0.01340691\",\n  \"sign\": \"0b1e5f9c7a3d2148c6e0b4f7d9a5c3e18f42b6d0a7c9e5314b8f2760d1a3c9e4\"\n}\n```\n\n`underpaid_check` durumundaki bir fatura bu durumu korur ve ağda bir tamamlama işlemi göründüğünde yine bu webhook'u alır.\n\n### İptal edilmiş / başarısız ödeme\n\nBir ödeme iptal edildiğinde veya ağda işlem oluşmadan süresi dolduğunda `txid`, `payment_amount` ve `merchant_amount` alanları `null` olur:\n\n```json\n{\n  \"uuid\": \"48edaf2d-2c49-4638-8f86-88636f661c1f\",\n  \"order_id\": \"ORDER-12345\",\n  \"amount\": \"2800.00000000\",\n  \"currency\": \"RUB\",\n  \"url\": \"https://go.2328.io/48edaf2d-2c49-4638-8f86-88636f661c1f\",\n  \"expires_at\": \"2026-05-09T06:19:04+03:00\",\n  \"created_at\": \"2026-05-09T05:19:04+03:00\",\n  \"payer_currency\": \"ETH\",\n  \"payer_amount\": \"0.01620968\",\n  \"network\": \"ETH-ERC20\",\n  \"address\": \"0x37c20d6d96d130Bc5B33D832e43b8e16aACe0c59\",\n  \"payment_status\": \"cancel\",\n  \"txid\": null,\n  \"tx_explorer_url\": null,\n  \"payment_amount\": null,\n  \"merchant_amount\": null,\n  \"amount_usd\": \"37.53934800\",\n  \"exchange_rate\": \"0.01340691\",\n  \"sign\": \"40ce68ad9691ad54e684329d75ab5adaf5b01409a2d18d3e0110b8c1be605342\"\n}\n```\n\n### Alan referansı\n\n| Alan | Tip | Açıklama |\n|------|-----|----------|\n| `uuid` | string | Ödeme UUID'si |\n| `order_id` | string | Sipariş ID'niz |\n| `amount` | decimal (8 dp) | `currency` cinsinden fiat tutarı |\n| `currency` | string | Merchant'ın talep ettiği fiat para birimi |\n| `url` | string | Hosted checkout URL'si |\n| `expires_at` | string (ISO 8601) | Ödeme oturumunun ne zaman süresi dolar |\n| `created_at` | string (ISO 8601) | Ödeme oturumunun ne zaman oluşturulduğu |\n| `payer_currency` | string | Ödeyenin ödeme yaptığı kripto |\n| `payer_amount` | decimal (8 dp) | Beklenen kripto tutarı |\n| `network` | string | Blockchain ağı |\n| `address` | string | Yatırma adresi |\n| `payment_status` | string | Şunlardan biri: `pending`, `check`, `awaiting_confirmation`, `paid`, `underpaid_check`, `underpaid`, `overpaid`, `cancel`, `aml_lock` (bkz. [References](/api/references)) |\n| `txid` | string \\| null | Zincir üzerindeki işlem hash'i; ödeyenin işlemi ağda görülür görülmez dolar |\n| `payment_amount` | decimal \\| null | Gerçek ödenen tutar, yalnızca ödemeden sonra mevcut |\n| `merchant_amount` | decimal (18 dp) \\| null | Ücretler sonrası merchant'a yansıtılan tutar |\n| `tx_explorer_url` | string \\| null | Blockchain gezginindeki işlem URL'si. `txid` yoksa veya transfer dahili P2P ise `null` olur. |\n| `confirmations` | object (optional) | Onay ilerlemesi: `current` gözlemlenen, `required` gereken sayıdır. Mevcut değilse alan yanıttan çıkarılır. |\n| `amount_usd` | decimal (8 dp) | Oluşturma anındaki USD tutarı |\n| `exchange_rate` | decimal | Kullanılan kripto / fiat döviz kuru |\n| `sign` | string (hex) | Payload'un HMAC-SHA256 imzası |\n\n## İmzayı doğrulama\n\nBir webhook imzasını doğrulamak için:\n\n1. Payload'dan `sign` alanını çıkarın\n2. Nesneden `sign` alanını kaldırın\n3. Kalan alanları JSON olarak encode edin\n4. JSON'u Base64 ile encode edin\n5. API_KEY'inizi kullanarak Base64 string'inden HMAC-SHA256 hesaplayın\n6. Hesaplanan imzayı `sign` değeri ile sabit zamanlı bir karşılaştırma kullanarak karşılaştırın\n\n#### php\n\n```php\n<?php\nfunction verifyWebhookSign(array $data, string $apiKey): bool {\n    $receivedSign = $data['sign'] ?? '';\n    unset($data['sign']);\n\n    $json = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);\n    $base64 = base64_encode($json);\n    $calculated = hash_hmac('sha256', $base64, $apiKey);\n\n    return hash_equals($calculated, $receivedSign);\n}\n\n$apiKey = 'YOUR_API_KEY';\n$payload = json_decode(file_get_contents('php://input'), true);\n\nif (!verifyWebhookSign($payload, $apiKey)) {\n    http_response_code(401);\n    exit;\n}\n\nswitch ($payload['payment_status']) {\n    case 'paid':\n    case 'overpaid':\n        // Credit the order — check idempotency by order_id first\n        break;\n    case 'underpaid_check':\n    case 'underpaid':\n    case 'cancel':\n        break;\n}\n\nhttp_response_code(200);\n```\n\n#### js\n\n```js\nimport crypto from \"crypto\";\nimport express from \"express\";\n\nconst app = express();\napp.use(express.json());\n\nfunction verifyWebhookSign(payload, apiKey) {\n  const { sign, ...rest } = payload;\n  const json = JSON.stringify(rest);\n  const base64 = Buffer.from(json).toString(\"base64\");\n  const calculated = crypto\n    .createHmac(\"sha256\", apiKey)\n    .update(base64)\n    .digest(\"hex\");\n  return crypto.timingSafeEqual(\n    Buffer.from(calculated),\n    Buffer.from(sign || \"\"),\n  );\n}\n\napp.post(\"/webhook\", (req, res) => {\n  if (!verifyWebhookSign(req.body, process.env.API_KEY)) {\n    return res.sendStatus(401);\n  }\n\n  const { order_id, payment_status, txid } = req.body;\n\n  if (payment_status === \"paid\" || payment_status === \"overpaid\") {\n    // Credit the order — check idempotency by order_id first\n  }\n\n  res.sendStatus(200);\n});\n```\n\n#### python\n\n```python\nimport json\nimport hmac\nimport hashlib\nimport base64\nfrom fastapi import FastAPI, Request, HTTPException\n\napp = FastAPI()\nAPI_KEY = \"YOUR_API_KEY\"\n\ndef verify_webhook_sign(payload: dict, api_key: str) -> bool:\n    received = payload.pop(\"sign\", \"\")\n    body = json.dumps(payload, separators=(\",\", \":\"), ensure_ascii=False)\n    b64 = base64.b64encode(body.encode(\"utf-8\")).decode()\n    calculated = hmac.new(api_key.encode(), b64.encode(), hashlib.sha256).hexdigest()\n    return hmac.compare_digest(calculated, received)\n\n@app.post(\"/webhook\")\nasync def webhook(request: Request):\n    payload = await request.json()\n    if not verify_webhook_sign(payload, API_KEY):\n        raise HTTPException(401)\n\n    if payload[\"payment_status\"] in (\"paid\", \"overpaid\"):\n        # Credit the order — check idempotency by order_id first\n        pass\n\n    return {\"ok\": True}\n```\n\n#### go\n\n```go\npackage main\n\nimport (\n    \"bytes\"\n    \"crypto/hmac\"\n    \"crypto/sha256\"\n    \"encoding/base64\"\n    \"encoding/hex\"\n    \"encoding/json\"\n    \"io\"\n    \"net/http\"\n)\n\nfunc verifyWebhookSign(body []byte, apiKey string) (map[string]any, bool) {\n    var payload map[string]any\n    if err := json.Unmarshal(body, &payload); err != nil {\n        return nil, false\n    }\n    received, _ := payload[\"sign\"].(string)\n    delete(payload, \"sign\")\n\n    var buf bytes.Buffer\n    enc := json.NewEncoder(&buf)\n    enc.SetEscapeHTML(false)\n    enc.Encode(payload)\n    reencoded := bytes.TrimRight(buf.Bytes(), \"\\n\")\n\n    b64 := base64.StdEncoding.EncodeToString(reencoded)\n    h := hmac.New(sha256.New, []byte(apiKey))\n    h.Write([]byte(b64))\n    calculated := hex.EncodeToString(h.Sum(nil))\n\n    return payload, hmac.Equal([]byte(calculated), []byte(received))\n}\n\nfunc webhookHandler(w http.ResponseWriter, r *http.Request) {\n    body, _ := io.ReadAll(r.Body)\n    payload, ok := verifyWebhookSign(body, apiKey)\n    if !ok {\n        http.Error(w, \"invalid signature\", http.StatusUnauthorized)\n        return\n    }\n\n    status, _ := payload[\"payment_status\"].(string)\n    if status == \"paid\" || status == \"overpaid\" {\n        // Credit the order — check idempotency first\n    }\n    w.WriteHeader(http.StatusOK)\n}\n```\n\n#### ruby\n\n```ruby\nrequire \"json\"\nrequire \"openssl\"\nrequire \"base64\"\nrequire \"sinatra\"\n\nAPI_KEY = \"YOUR_API_KEY\"\n\ndef verify_webhook_sign(payload, api_key)\n  received = payload.delete(\"sign\") || \"\"\n  body = payload.to_json\n  b64 = Base64.strict_encode64(body)\n  calculated = OpenSSL::HMAC.hexdigest(\"SHA256\", api_key, b64)\n  OpenSSL.fixed_length_secure_compare(calculated, received)\nend\n\npost \"/webhook\" do\n  payload = JSON.parse(request.body.read)\n  halt 401 unless verify_webhook_sign(payload, API_KEY)\n\n  if %w[paid overpaid].include?(payload[\"payment_status\"])\n    # Credit the order — check idempotency by order_id first\n  end\n\n  status 200\nend\n```\n\n> **DANGER:** Bir kullanıcıya herhangi bir fon yansıtmadan önce **her zaman imzayı doğrulayın**. İmzasız veya yanlış imzalanmış bir webhook, sahte bir istek olabilir.\n\n## Çekim webhook'ları\n\nBir çekimin `status`'u değiştiğinde, sistem çekim oluşturulurken geçirilen `url_callback` URL'ine bir `POST` webhook gönderir. `url_callback` sağlanmadıysa, o çekim için webhook gönderilmez.\n\nBir payout, işlem ağa yayınlandığında (`status: awaiting_confirmation`, `txid` dolu) ve ardından `completed` ya da `failed` durumuna geçtiğinde webhook gönderir.\n\n> **WARNING:** Çekim webhook'ları normal API key ile değil, **Payout API key**'iniz ile doğrulanmalıdır. İmzalama algoritması ödeme webhook'larıyla aynıdır (`sign`'i çıkar, JSON'a encode et, base64, HMAC-SHA256), yalnızca anahtar farklıdır.\n\n### Payload\n\n```json\n{\n  \"uuid\": \"019dff1f-0dbd-7277-8d45-271e7775388f\",\n  \"order_id\": \"4dfdcc84402b1185b71cbe399321533e\",\n  \"status\": \"completed\",\n  \"currency\": \"TRX\",\n  \"network\": \"TRX-TRC20\",\n  \"amount\": \"3.00\",\n  \"merchant_amount\": \"3.00\",\n  \"network_amount\": \"3.00\",\n  \"amount_usd\": \"1.04\",\n  \"to_address\": \"THauRv5tcucQRohXg8NiyGTk16DX1XQG5x\",\n  \"memo\": null,\n  \"txid\": \"9242e533703704ef3eaba840f70b4a26333e72c943377ee375fea17badb53def\",\n  \"tx_explorer_url\": \"https://tronscan.org/#/transaction/9242e533703704ef3eaba840f70b4a26333e72c943377ee375fea17badb53def\",\n  \"block_number\": null,\n  \"error_type\": null,\n  \"created_at\": \"2026-05-07T00:08:38+03:00\",\n  \"updated_at\": \"2026-05-07T00:08:54+03:00\",\n  \"confirmations\": {\n    \"current\": 20,\n    \"required\": 20\n  },\n  \"from_currency\": \"USDT\",\n  \"debited_amount\": \"1.050735\",\n  \"debited_currency\": \"USDT\",\n  \"sign\": \"925ad7bf3d6841864101f7cc2c7e30652e70a06cdb04dbe07a0129480000ce4a\"\n}\n```\n\n### Alan referansı\n\n| Alan | Tip | Açıklama |\n|------|-----|----------|\n| `uuid` | string | Çekim UUID'si |\n| `order_id` | string | Sağladıysanız idempotency / referans ID'niz |\n| `status` | string | `pending`, `awaiting_confirmation`, `completed`, `failed`, `cancelled` (bkz. [References](/api/references)) |\n| `currency` | string | Çekim para birimi |\n| `network` | string | Blockchain ağı |\n| `amount` | decimal | Çekim tutarı (`currency` cinsinden) |\n| `merchant_amount` | decimal | Merchant bakiyesinden tahsil edilen tutar |\n| `confirmations` | object (optional) | Onay ilerlemesi: `current` gözlemlenen, `required` gereken sayıdır. Mevcut değilse alan yanıttan çıkarılır. |\n| `network_amount` | decimal | Zincir üzerinde gerçekten gönderilen tutar |\n| `amount_usd` | decimal | Çekim anındaki USD değeri |\n| `to_address` | string | Alıcı blockchain adresi |\n| `memo` | string \\| null | Memo / hedef etiketi, kullanıldığında |\n| `txid` | string \\| null | Blockchain işlem hash'i, `completed` durumunda ayarlanır |\n| `tx_explorer_url` | string \\| null | Blockchain gezginindeki işlem URL'si. `txid` yoksa veya transfer dahili P2P ise `null` olur. |\n| `block_number` | integer \\| null | Zincir üzerindeki işlemin blok yüksekliği |\n| `error_type` | string \\| null | `status = failed` olduğunda neden (örn. `aml_risk`, bkz. [References](/api/references)) |\n| `created_at` | string (ISO 8601) | Çekimin oluşturulduğu zaman |\n| `updated_at` | string (ISO 8601) | Durumun en son ne zaman değiştiği |\n| `confirmations` | object | Zincir üzerindeki onay ilerlemesi, `current` / `required`. Bir `txid` bilindiğinde bulunur (bkz. [References](/api/references#confirmation-progress)) |\n| `from_currency` | string | Otomatik dönüştürme kullanıldığında çekimin düşüldüğü kaynak bakiye (örn. `BTC` çekimi için `USDT`) |\n| `debited_amount` | decimal | `from_currency` bakiyesinden düşülen tutar |\n| `debited_currency` | string | Düşmenin para birimi |\n| `sign` | string (hex) | Payload'un **Payout API key** ile imzalanmış HMAC-SHA256 imzası |\n\n## En iyi uygulamalar\n\n- **Idempotency** — Ödemenin zaten işlenip işlenmediğini her zaman kontrol edin (`order_id` veya `uuid` ile). Webhook'lar birden çok kez gelebilir.\n- **Hızlı yanıt** — Mümkün olduğunca hızlı HTTP 200 dönün. Ağır işleri arka plan kuyruğuna devredin.\n- **Yeniden denemeler** — Sistem HTTP 200 alamazsa, webhook 2 dakika sonra yeniden gönderilir. En fazla 5 yeniden deneme.\n- **Asenkron işleme** — Yanıtı bloke etmemek için webhook olaylarını asenkron işleyin.\n- **Güvenlik** — Payload'a güvenmeden önce HER ZAMAN `sign` imzasını doğrulayın.\n\n> **WARNING:** Webhook'lar sıra dışı gelebilir. Aldığınız ilk webhook'un nihai durum olduğunu varsaymayın — kesinlik istiyorsanız her zaman `/v1/payment/info` (veya `/v1/payout/status/{uuid}`) üzerinden yeniden alın.\n\n## Teslimat ve işleme sözleşmesi\n\nAşağıdaki sırayı webhook uç noktanız içinde kullanın:\n\n1. İstek gövdesini, sırları veya tam imzayı kaydetmeden okuyun.\n2. Doğru API anahtarını seçmek için bunun bir ödeme/statik-cüzdan olayı mı yoksa bir ödeme olayı mı olduğunu belirleyin.\n3. `sign` kaldırın, belgelenmiş JSON baytlarını çoğaltın, HMAC-SHA256 hesaplayın ve sabit zamanda karşılaştırın.\n4. Gerekli tanımlayıcıları, ondalık dizeleri ve durum değerlerini doğrulayın.\n5. inbox/idempotency kaydını atomik olarak ekleyin. Zaten varsa yan etkileri tekrarlamadan HTTP 200 döndürün.\n6. Sipariş/defter mutasyonunu işleyin ve kritik olmayan e-posta, analiz veya bildirimleri sıraya alın.\n7. Hızlı bir şekilde HTTP 200 döndürün.\n\nidempotency işlemini tutarken yavaş üçüncü taraf servislerini çağırmayın. Bir timeout, işleme koyduktan sonra ama döndürmeden önce, retry oluşturabilir; kopya, işlenmiş inbox anahtarını gözlemlemeli ve etkisiz olmalıdır.\n\n### Önerilen idempotency anahtarları\n\n| Olay | Birincil kimlik | Notlar |\n|-------|------------------|-------|\n| Ödeme oturumu | `uuid` + durum/sürüm kanıtı | Aynı invoice, birden fazla meşru durum değişikliği üretebilir. |\n| Kısmi ödeme yüklemesi | invoice `uuid` + `txid` | Birden fazla transfer aynı eksik ödenmiş invoice'ya ait olabilir. |\n| Statik-cüzdan yatırımı | ağ + `txid` | Her cüzdana yapılan her yatırma işlemi `order_id`'yı yeniden kullanır. |\n| Ödeme | Ödeme `uuid` + durum | webhook retry mantığından asla ikinci bir ödeme yaratmayın. |\n\nŞemanızda olay kimliği yoksa, doğrulanmış payload hash'i ek denetim kanıtı olarak saklayın, ancak yukarıdaki işletme kimliklerini zaman damgası ile değiştirmeyin.\n\n## Sipariş ve reconciliation\n\nTeslimat en az bir kere yapılabilir ve durum mesajları hızlanabilir. \"Son istek kazanır\" yerine monoton iş kuralları uygulayın:\n\n- Eski bir etkinlik geç geldiği için yerine getirilen siparişi asla `check`'a geri taşımayın;\n- geç gelen bir olay yüzünden tamamlanmış bir ödemeyi asla `awaiting_confirmation` durumuna geri döndürmeyin;\n- `underpaid_check`]'in önceki kredileri tekrarlamadan ek txidler almasına izin ver;\n- `paid` ve `overpaid`]'i başarılı settlement durumları olarak ele almak, farklı miktarlarını koruyarak;\n- `underpaid` nihai kısmi ödeme sonucu olarak tutulur; yetkili API daha sonra başka bir durum rapor etmedikçe;\n- `aml_lock`]'i gözden geçirmeye yönlendirmeli ve genel bir retry çalışanının bunu yerine getirmesine izin vermemeli;\n- Geçiş imkansız, bağlam eksik veya finansal olarak belirsiz olduğunda ödeme/ödeme bilgisini sorgulayın.\n\nwebhook teslimatı sağlıklı görünse bile planlı reconciliation çalıştırın. Yerel terminal durumu ve kredili tutarınızı `/v1/payment/info`, `/v1/static-wallet/transactions` veya `/v1/payout/status/{uuid}` ile karşılaştırın ve farklılıklar hakkında sessizce defter geçmişini üzerine yazmak yerine uyarı yapın.\n\n## Webhook uç nokta güvenliği\n\n- HTTPS gerektirmeli ve geri çağrıyı halka açık erişilebilir tut; Özel/geri dönüş geri dönüş hedefleri ödeme oluşturulurken reddedilir.\n- Küçük bir istek-gövde sınırı ve JSON içerik türü zorunlu kılın.\n- Pahalı çalışmadan önce oran sınırı olsun, ama gerçek patlamalar ve retries için yeterli boşluk bırakın.\n- Bir webhook'i sadece kaynak IP ile yetkilendirmeyin. Ağ izin listeleri derinlikte savunmadır; HMAC doğrulaması zorunludur.\n- `sign`, API anahtarlarını, politika gerektirdiğinde adresleri ve uygulama kayıtlarından kişisel meta verileri sansür.\n- Kontrollü bir dönme penceresi boyunca hem güncel hem de açıkça planlanmış yedek anahtarları kullanılabilir tutmak; Bir etkinliği hangi anahtarın işaret ettiğini asla tahmin etmeyin.\n- Geçersiz imzalarda genel bir hata gövdesi döndürün ki uç nokta anahtar veya hesap oracle haline gelmesin."
+  },
+  {
+    "slug": "ai-integration",
+    "locale": "tr",
+    "title": "AI Entegrasyonu",
+    "description": "Claude, ChatGPT, Cursor ve GitHub Copilot gibi AI asistanlarını kullanarak 2328.io'yu uygulamanıza dakikalar içinde entegre edin.",
+    "headings": [
+      {
+        "level": 2,
+        "text": "Entegrasyon için neden AI kullanmalı",
+        "slug": "why-use-ai-to-integrate"
+      },
+      {
+        "level": 2,
+        "text": "Makine tarafından okunabilir dokümanlar",
+        "slug": "machine-readable-docs"
+      },
+      {
+        "level": 2,
+        "text": "Dokümantasyon MCP sunucusu",
+        "slug": "documentation-mcp-server"
+      },
+      {
+        "level": 3,
+        "text": "MCP araçları",
+        "slug": "mcp-tools"
+      },
+      {
+        "level": 3,
+        "text": "MCP kaynakları",
+        "slug": "mcp-resources"
+      },
+      {
+        "level": 3,
+        "text": "MCP uyarıları",
+        "slug": "mcp-prompts"
+      },
+      {
+        "level": 3,
+        "text": "Önerilen ajan iş akışı",
+        "slug": "recommended-agent-workflow"
+      },
+      {
+        "level": 2,
+        "text": "Claude veya ChatGPT ile hızlı başlangıç",
+        "slug": "quick-start-with-claude-or-chatgpt"
+      },
+      {
+        "level": 3,
+        "text": "Adım 1 — Dokümanları sağlayın",
+        "slug": "step-1-provide-the-docs"
+      },
+      {
+        "level": 3,
+        "text": "Adım 2 — Stack'inizi tanımlayın",
+        "slug": "step-2-describe-your-stack"
+      },
+      {
+        "level": 3,
+        "text": "Adım 3 — Gözden geçirin ve test edin",
+        "slug": "step-3-review-and-test"
+      },
+      {
+        "level": 2,
+        "text": "IDE entegrasyonları",
+        "slug": "ide-integrations"
+      },
+      {
+        "level": 3,
+        "text": "Cursor",
+        "slug": "cursor"
+      },
+      {
+        "level": 3,
+        "text": "GitHub Copilot",
+        "slug": "github-copilot"
+      },
+      {
+        "level": 3,
+        "text": "Windsurf / Continue / diğer asistanlar",
+        "slug": "windsurf-continue-other-assistants"
+      },
+      {
+        "level": 2,
+        "text": "Claude API (Agent SDK)",
+        "slug": "claude-api-agent-sdk"
+      },
+      {
+        "level": 2,
+        "text": "İyi sonuç veren örnek prompt'lar",
+        "slug": "example-prompts-that-work-well"
+      },
+      {
+        "level": 2,
+        "text": "AI destekli entegrasyon için en iyi uygulamalar",
+        "slug": "best-practices-for-ai-assisted-integration"
+      }
+    ],
+    "markdown": "2328.io dokümantasyonu **LLM-friendly** olarak hazırlanmıştır. Tüm API referansını herhangi bir modern AI asistanına verebilir ve seçtiğiniz dilde — PHP, Node.js, Python, Go, Rust — saatler yerine dakikalar içinde çalışan bir entegrasyon ürettirebilirsiniz.\n\nBu sayfa, bunu nasıl verimli şekilde yapacağınızı anlatır.\n\n## Entegrasyon için neden AI kullanmalı\n\n- **Daha hızlı başlangıç** — boilerplate'i atlayın, doğrudan iş mantığına geçin\n- **Doğru imzalama** — AI, herhangi bir dilde HMAC-SHA256 imzalamayı güvenilir biçimde yeniden üretir\n- **Webhook handler'ları** — imza doğrulaması ve idempotent handler'ları kutudan çıktığı gibi üretin\n- **Güncel** — `llms-full.txt` dosyamız her doküman güncellemesinde yeniden üretilir, böylece her zaman güncel şemaları alırsınız\n\n## Makine tarafından okunabilir dokümanlar\n\n[llmstxt.org](https://llmstxt.org) standardına uygun üç endpoint yayınlıyoruz:\n\n| Endpoint | Amaç |\n|----------|------|\n| [`/llms.txt`](https://2328.io/llms.txt) | Tüm dokümanların bağlantılarla birlikte kısa indeksi |\n| [`/llms-full.txt`](https://2328.io/llms-full.txt) | Tek bir dosya halinde tam dokümantasyon — bunu AI sohbetinize yapıştırın |\n| [`/md/{locale}/{slug}`](https://2328.io/md/en/payments) | Herhangi bir sayfanın ham Markdown hali |\n\nHer HTML sayfası ayrıca Markdown sürümüne işaret eden `<link rel=\"alternate\" type=\"text/markdown\">` etiketini de açığa çıkarır, böylece AI tarayıcıları bunu otomatik olarak keşfeder.\n\n## Dokümantasyon MCP sunucusu\n\n[Model Context Protocol](https://modelcontextprotocol.io)]'i destekleyen yapay zeka ajanları doğrudan şu adreslere bağlanabilir:\n\n```\nhttps://mcp.2328.io/doc\n```\n\nUç nokta halka açıktır, sadece okunabilir ve merchant API anahtarı gerektirmez. Sadece dokümantasyon bilgisi sunar; Bakiyeleri inceleyemez, ödeme oluşturamaz veya fon hareketi yapamaz.\n\nGenel uzaktan MCP konfigürasyonu:\n\n```json\n{\n  \"mcpServers\": {\n    \"2328-docs\": {\n      \"url\": \"https://mcp.2328.io/doc\"\n    }\n  }\n}\n```\n\nTam yapılandırma sözdizimi MCP istemcisine göre değişir. Streamable HTTP kullanın ve istemciyi yukarıdaki URL'ye yönlendirin.\n\n### MCP araçları\n\n| Araç | Bir ajanın ne zaman kullanması gerekir |\n|------|------------------------------|\n| `list_docs` | Tüm dokümantasyon konularını ve kaynak URI'lerini keşfedin. |\n| `search_docs` | Bölüm düzeyinde cevapları sıralanmış alıntılar ve doğrudan kaynak bağlantılarıyla bulun. |\n| `get_doc` | Bir sayfanın tamamı taşınabilir Markdown versiyonunu okuyun. |\n| `get_integration_guide` | hosted checkout, H2H, tam kripto invoices, static wallets, auto-convert, manual convert veya ödemeler için rehberli bir plan oluşturun. |\n\nTüm araç sonuçları yapılandırılmış JSON ve insan tarafından okunabilir metin içerir. Arama sonuçları `resource_link` öğeleri geri döner, böylece ajanlar tüm korpusu yüklemek yerine sadece ihtiyaç duydukları sayfaları getirebilir.\n\n### MCP kaynakları\n\n| Kaynak | Amaç |\n|----------|---------|\n| `docs://2328/index` | Makine tarafından okunabilir hizmet ve belge indeksi. |\n| `docs://2328/en/full` | Paylaşılan kod parçaları ile tam İngilizce entegrasyon referansı genişletildi. |\n| `docs://2328/{locale}/{slug}` | Bir lokelize sayfa; eksik çeviriler İngilizceye geri dönüyor. |\n\nKaynak şablonu, uyumlu istemcilerin tahmin etmeden geçerli URI'leri keşfetmesini sağlayan yerel ve slug tamamlamayı destekler.\n\n### MCP uyarıları\n\n- `integrate-2328` bir ajana doğru rehberi okumasını ve uygulama kodu, testler, yapılandırma ve bir canlandırma kontrol listesi üretmesini söyler.\n- `review-2328-integration` bir temsilciden imza, kiracı/proje kapsamı, ondalık işleme, idempotency, webhook sıralama, belirsiz zaman aşımları ve reconciliation boşluklar için mevcut kodu incelemesini ister.\n\n### Önerilen ajan iş akışı\n\n1. Seçilen entegrasyon deseni için `get_integration_guide` kullanın.\n2. MCP kaynakları veya `get_doc` ile bağlantılı her sayfayı okuyun.\n3. Framework'e özel veya uç durum soruları için `search_docs` kullanın.\n4. İmza ve webhook testlerini API calls öncesinde uygulayın.\n5. Sonucu `review-2328-integration` ile gözden geçirin.\n6. Kontrollü bir ortamda küçük gerçek işlemleri test edin; MCP dokümantasyonuna erişim, production API bağlantısını kanıtlamaz.\n\n> **WARNING:** Dokümantasyon MCP, entegrasyon bilgi kaynağıdır, bir cüzdan MCP değildir. API anahtarlarını, ödeme anahtarlarını, webhook gizli bilgilerini, müşteri kişisel verilerini veya production yüklerini asla araç argümanlarına veya istemlere yapıştırmayın.\n\n## Claude veya ChatGPT ile hızlı başlangıç\n\n### Adım 1 — Dokümanları sağlayın\n\nYeni bir sohbet açın ve [`llms-full.txt`](https://2328.io/llms-full.txt) içeriğini ilk mesajınız olarak yapıştırın; ya da model bağlantıyı çekebiliyorsa sadece bağlantıyı paylaşın.\n\n### Adım 2 — Stack'inizi tanımlayın\n\nAsistana ne inşa ettiğinizi söyleyin:\n\n```\nI'm building a Laravel 11 application. I need to:\n1. Create a payment for an order (amount in USD, user pays in USDT TRC20)\n2. Handle the webhook and credit the user's balance\n3. Store payment records in a `payments` table\n\nUse the 2328.io API above. Include HMAC signing, webhook signature\nverification, and idempotency.\n```\n\n### Adım 3 — Gözden geçirin ve test edin\n\nAsistan bir controller, bir service sınıfı ve bir webhook handler üretecektir. Yayına almadan önce:\n\n- `apiSign()`'ın gövdeyi HMAC-SHA256'dan **önce** Base64 ile encode ettiğini doğrulayın\n- Webhook handler'larının imzaları karşılaştırırken `hash_equals()` (değil `===`) çağırdığını kontrol edin\n- Handler'ın idempotent olduğundan emin olun — alacaklandırmadan önce `order_id` / `txid` kontrol edin\n- Önce dev ortamda küçük bir gerçek ödeme ile test edin\n\n> **WARNING:** İmzalama ve webhook doğrulama mantığını gözden geçirmeden AI tarafından üretilen ödeme kodunu asla yayınlamayın. Bunlar kritik güvenlik sınırlarıdır.\n\n## IDE entegrasyonları\n\n### Cursor\n\nCursor ayarlarında dokümanları özel doküman kaynağı olarak ekleyin:\n\n```\nSettings → Features → Docs → Add new doc\nURL: https://2328.io/api\n```\n\nArdından sohbette sorunuzun başına `@2328.io` ekleyin:\n\n```\n@2328.io generate a webhook handler in Next.js App Router\nwith signature verification and idempotent credit logic\n```\n\n### GitHub Copilot\n\nCopilot Chat, `llms-full.txt`'yi doğrudan okuyabilir:\n\n```\n#fetch https://2328.io/llms-full.txt\n\nUsing the 2328.io API docs above, implement a payout endpoint\nin Express that withdraws USDT BEP20 to a user-supplied address.\n```\n\n### Windsurf / Continue / diğer asistanlar\n\nURL bağlamı veya dosya eki destekleyen herhangi bir asistan aynı şekilde çalışır — `llms-full.txt`'yi ekleyin ve hedefinizi tanımlayın.\n\n## Claude API (Agent SDK)\n\n2328.io ile etkileşim kurması gereken kendi agent veya chatbot'unuzu inşa ediyorsanız, dokümanları system prompt'a bir kez enjekte edin:\n\n```python\nfrom anthropic import Anthropic\nimport urllib.request\n\ndocs = urllib.request.urlopen(\n    \"https://2328.io/llms-full.txt\"\n).read().decode()\n\nclient = Anthropic()\n\nresponse = client.messages.create(\n    model=\"claude-opus-4-7\",\n    max_tokens=4096,\n    system=f\"\"\"You are an integration assistant for 2328.io.\nUse the API reference below to answer questions and generate code.\n\n<docs>\n{docs}\n</docs>\"\"\",\n    messages=[\n        {\"role\": \"user\", \"content\": \"Write a Python function that creates a USDT payment\"}\n    ],\n)\n\nprint(response.content[0].text)\n```\n\n> **INFO:** Tam doküman dosyası ~15 KB civarındadır — herhangi bir modern modelin context limitinin çok altında. Kendi tarafınızda cache'leyebilir ve günde bir kez yenileyebilirsiniz.\n\n## İyi sonuç veren örnek prompt'lar\n\n`llms-full.txt`'yi paylaştıktan sonra Claude, ChatGPT veya AI IDE'nize bunları kopyalayın:\n\n**Tam backend entegrasyonu:**\n```\nBuild a Node.js + Express service that exposes two routes:\n- POST /checkout → creates a 2328.io payment and returns the payment URL\n- POST /webhook/2328 → verifies the signature and marks the order as paid\nUse TypeScript, Zod for validation, and a simple in-memory store.\n```\n\n**Çekim aracı:**\n```\nWrite a CLI in Go that takes a currency, network, amount, and address\nand creates a payout via the 2328.io Payout API. Use a separate payout\nAPI key from env. Poll the status endpoint until the payout is completed.\n```\n\n**Kullanıcı yatırımları için statik cüzdan:**\n```\nI have a Django app where users deposit USDT TRC20 to top up their balance.\nEach user should have a permanent deposit address. Implement this using\n2328.io static wallets, including the webhook handler that credits their\nbalance when a deposit arrives.\n```\n\n## AI destekli entegrasyon için en iyi uygulamalar\n\n- **`llms-full.txt`'den başlayın** — LLM context için tasarlandı, boilerplate yok\n- **Stack'iniz hakkında spesifik olun** — framework, dil sürümü, ORM\n- **Test isteyin** — AI, imzalama mantığı için unit testler üretmede iyidir\n- **Hata yönetimini iki kez kontrol edin** — AI bazen başarısızlık yollarını atlar\n- **İmza kodunu manuel olarak gözden geçirin** — *kesinlikle* doğru olması gereken tek kısım budur\n- **Düzenli olarak yenileyin** — API'miz değişirse, `llms-full.txt`'yi yeniden alın ve yeniden prompt edin"
+  },
+  {
+    "slug": "payments",
+    "locale": "tr",
+    "title": "Ödeme API'si",
+    "description": "2328.io Ödeme API'si ile kripto para ödeme oturumları oluşturun ve yönetin.",
+    "headings": [
+      {
+        "level": 2,
+        "text": "Ödeme oluştur",
+        "slug": "create-payment"
+      },
+      {
+        "level": 3,
+        "text": "İstek parametreleri",
+        "slug": "request-parameters"
+      },
+      {
+        "level": 3,
+        "text": "Yanıt",
+        "slug": "response"
+      },
+      {
+        "level": 2,
+        "text": "Hosted checkout, H2H ve tam kripto miktarları",
+        "slug": "hosted-checkout-h2h-and-exact-crypto-amounts"
+      },
+      {
+        "level": 3,
+        "text": "Ödeyen seçeneğiyle Hosted checkout",
+        "slug": "hosted-checkout-with-payer-choice"
+      },
+      {
+        "level": 3,
+        "text": "Doğrudan adres H2H invoice",
+        "slug": "direct-address-h2h-invoice"
+      },
+      {
+        "level": 3,
+        "text": "Tam kripto miktarı için fatura",
+        "slug": "invoice-for-an-exact-crypto-amount"
+      },
+      {
+        "level": 2,
+        "text": "Idempotency ve retries",
+        "slug": "idempotency-and-retries"
+      },
+      {
+        "level": 2,
+        "text": "Ödeme uç durumları",
+        "slug": "payment-edge-cases"
+      },
+      {
+        "level": 2,
+        "text": "Ödeme bilgisi",
+        "slug": "payment-info"
+      },
+      {
+        "level": 3,
+        "text": "İstek parametreleri",
+        "slug": "request-parameters-info"
+      },
+      {
+        "level": 2,
+        "text": "Ödeme listesi",
+        "slug": "payment-list"
+      },
+      {
+        "level": 3,
+        "text": "İstek parametreleri",
+        "slug": "request-parameters-list"
+      }
+    ],
+    "markdown": "Ödeme API'si, ödeme oturumları oluşturmanıza, müşterileri hosted checkout'a yönlendirmenize ve ödeme durumunu takip etmenize olanak tanır.\n\n## Ödeme oluştur\n\nBir ödeme oturumu oluşturur ve müşterinin ödeme yapması için bir URL döner.\n\n### İstek parametreleri\n\n| Alan | Tip | Gerekli | Açıklama | Değerler |\n|------|-----|---------|----------|----------|\n| `amount` | decimal | evet | Para biriminde ödeme tutarı, örn. `100.00` |  |\n| `currency` | string | evet | Fiat para birimi (USD, EUR, RUB, …) veya kripto para (USDT, TRX, BTC, …) | `USD`, `EUR`, `RUB`, `KZT`, `UAH`, `UZS`, `USDT`, `USDC`, `BTC`, `ETH`, `GRAM`, `SOL`, `TRX`, `BNB`, `POL`, `LTC`, `DASH`, `DOGE`, `ZEC`, `XRP`, `XMR` |\n| `order_id` | string | evet | Sipariş ID'niz, örn. `ORDER-12345` (en fazla 128 karakter) |  |\n| `to_currency` | string | hayır | Önceden seçilmiş kripto para | `USDT`, `USDC`, `BTC`, `ETH`, `GRAM`, `SOL`, `TRX`, `BNB`, `POL`, `LTC`, `DASH`, `DOGE`, `ZEC`, `XRP`, `XMR` |\n| `network` | string | hayır\\* | Ağ kodu (`to_currency` ayarlandığında veya `currency` bir kripto para olduğunda gereklidir) | `TRX-TRC20`, `ETH-ERC20`, `BASE`, `BSC-BEP20`, `AVAX-C`, `POL-MATIC`, `TON`, `SOL`, `BTC`, `LTC`, `DASH`, `DOGE`, `ZEC`, `XRP`, `XMR` |\n| `url_return` | string | hayır | Ödemeden sonra yönlendirme URL'si, örn. `https://your-site.com/return` |  |\n| `url_success` | string | hayır | `url_return` için alternatif |  |\n| `url_callback` | string | evet | Webhook bildirimleri için URL, örn. `https://your-site.com/webhook` |  |\n| `invite_code` | string | hayır | Yönlendiren kodu |  |\n| `fee_split` | decimal | hayır | Ödeyene aktarılan merchant ücreti payı, 0–100 (%). 0 = merchant tamamen öder, 100 = ödeyen tamamen öder. Proje düzeyindeki ayarı geçersiz kılar. **Örnek: `30`** (ödeyen ücretin %30'unu karşılar). |  |\n| `price_markup` | decimal | hayır | Fatura tutarı üzerinde markup veya iskonto, −99 ile 100 (%) arası. Proje düzeyindeki ayarı geçersiz kılar. **Örnek: `5`** (+%5) veya `-10` (%10 indirim). |  |\n| `description` | string \\| null | hayır | İsteğe bağlı açıklama, en fazla 500 karakter; örneğin `#client1`. Ödeme açıklaması ödeme formunda ödeyen kişiye gösterilir. [İşlem açıklaması](/api/general#transaction-description). |  |\n| `ttl_seconds` | int | hayır | Faturanın saniye cinsinden geçerlilik süresi, `300` (5 dakika) ile `86400` (24 saat) arasında. Bu sürenin sonunda fatura sona erer ve artık ödenemez. Varsayılan: `3600` (1 saat). **Örnek: `3600`**. |  |\n\n### Yanıt\n\n```json\n{\n  \"state\": 0,\n  \"result\": {\n    \"uuid\": \"abc123-def456-...\",\n    \"order_id\": \"ORDER-12345\",\n    \"description\": \"#client1\",\n    \"amount\": \"100.00\",\n    \"currency\": \"USD\",\n    \"amount_usd\": \"100.00\",\n    \"exchange_rate\": null,\n    \"url\": \"https://2328.io/pay/abc123-def456-...\",\n    \"tg_deeplink\": \"https://t.me/my2328bot?start=pay_abc123-def456-...\",\n    \"expires_at\": \"2026-01-11T21:00:00Z\",\n    \"created_at\": \"2026-01-11T20:00:00Z\",\n    \"payer_currency\": \"USDT\",\n    \"payer_amount\": \"100.50\",\n    \"network\": \"TRX-TRC20\",\n    \"address\": \"TXYZabc123...\",\n    \"payment_status\": \"check\",\n    \"txid\": null,\n    \"payment_amount\": null,\n    \"qr\": \"data:image/png;base64,iVBORw0...\"\n  }\n}\n```\n\n> **INFO:** `description` — Aşağıdaki kimliği doğrulanmış uç noktaların döndürdüğü kayıtlı açıklama veya `null`. [İşlem açıklaması](/api/general#transaction-description).\n> \n> `POST /v1/payment`; `POST /v1/payment/info`; `POST /v1/payment/list`.\n\n- Müşteriyi ödemeyi tamamlamak için `result.url` adresine yönlendirin.\n- `tg_deeplink` — Telegram MiniApp üzerinden ödeme için Telegram bot deeplink'i.\n- `qr` — yatırma adresinin Base64 ile encode edilmiş QR kodu (data URI). Bir adres zaten atandığında mevcuttur (`network`, `to_currency` ile birlikte ayarlandığında veya `currency` bir kripto para olduğunda); aksi takdirde `null`.\n- `txid`, `payment_amount` — müşteri ödeme yapana kadar `null`'dur. İşlem zincir üzerinde tespit edildiğinde doldurulur. Bunun ne zaman olacağını öğrenmek için `payment_status: paid` webhook'unu dinleyin.\n- `exchange_rate` — dönüştürme henüz uygulanabilir değilse `null` (örn. fiat → kripto kuru henüz kilitlenmedi). Bir ödeyen para birimi seçildiğinde doldurulur.\n\n> Use your project UUID and the endpoint-appropriate API key from the merchant dashboard.\n\n#### Interactive request: `POST /v1/payment`\n  - `amount` (decimal, required)\n  - `currency` (enum, required): USD,EUR,RUB,KZT,UAH,UZS,USDT,USDC,BTC,ETH,GRAM,SOL,TRX,BNB,POL,LTC,DASH,DOGE,ZEC,XRP,XMR\n  - `order_id` (string, required)\n  - `to_currency` (enum): USDT,USDC,BTC,ETH,GRAM,SOL,TRX,BNB,POL,LTC,DASH,DOGE,ZEC,XRP,XMR\n  - `network` (enum): TRX-TRC20,ETH-ERC20,BASE,BSC-BEP20,AVAX-C,POL-MATIC,TON,SOL,BTC,LTC,DASH,DOGE,ZEC,XRP,XMR\n  - `url_return` (string)\n  - `url_success` (string)\n  - `url_callback` (string, required)\n  - `invite_code` (string)\n  - `fee_split` (decimal)\n  - `price_markup` (decimal)\n  - `description` (string)\n  - `ttl_seconds` (integer)\n\n## Hosted checkout, H2H ve tam kripto miktarları\n\nAynı uç nokta üç farklı invoice şekli destekler. Birini kasıtlı olarak seçin; miktar anlamlarını karıştırmayın.\n\n### Ödeyen seçeneğiyle Hosted checkout\n\n`amount`, `currency`, `order_id` ve `url_callback` gönderin, ancak `to_currency` ve `network`’yi atlayın. Yanıt `result.url` içerir; `address`, `qr` ve bazen ödeyen alanları, ödeyen barındırılan sayfada bir yön seçeneği belirleyene kadar `null` olarak kalır.\n\n```json\n{\n  \"amount\": \"125.00\",\n  \"currency\": \"EUR\",\n  \"order_id\": \"ORDER-2026-1042\",\n  \"description\": \"#client1\",\n  \"url_callback\": \"https://merchant.example/webhooks/2328\",\n  \"url_return\": \"https://merchant.example/orders/ORDER-2026-1042\"\n}\n```\n\n### Doğrudan adres H2H invoice\n\nHem `to_currency` hem `network` gönderin. 2328.io, API call sırasında blok zincirinde invoice oluşturur, böylece başarılı bir yanıtı müşteriyi yeniden yönlendirmeden ödeme sayfanız içinde görüntüleyebilirsiniz.\n\n```json\n{\n  \"amount\": \"100.00\",\n  \"currency\": \"USD\",\n  \"to_currency\": \"USDT\",\n  \"network\": \"TRX-TRC20\",\n  \"order_id\": \"ORDER-2026-1043\",\n  \"description\": \"#client1\",\n  \"url_callback\": \"https://merchant.example/webhooks/2328\"\n}\n```\n\nBu değerleri tam olarak döndüğü şekilde render edin:\n\n- `payer_amount` ve `payer_currency` — ödeme talimatı;\n- `network` ve `address` — bu invoice için tek hedef;\n- `qr` — aynı adres için bir veri URI’si;\n- `expires_at` — invoice son tarihi;\n- `url` — özel ödeme sayfası tamamlanamadığında yararlı bir barındırılan fallback\n\n> **DANGER:** Hiçbir zaman bir adres oluşturmayın veya ikame etmeyin, başka bir invoice’den adres tekrar kullanmayın veya `payer_amount`’yı halka açık fiyat üzerinden hesaplamayın. API yanıtı otoritatiftir.\n\n### Tam kripto miktarı için fatura\n\ninvoice kendisi kripto para cinsindeyse kriptoyu `currency`’ya koyun:\n\n```json\n{\n  \"amount\": \"25.000000\",\n  \"currency\": \"USDT\",\n  \"network\": \"TRX-TRC20\",\n  \"order_id\": \"ORDER-2026-1044\",\n  \"description\": \"#client1\",\n  \"url_callback\": \"https://merchant.example/webhooks/2328\"\n}\n```\n\nİstenen kripto değeri `payer_currency` / `payer_amount` içinde korunur. Hizmet ayrıca muhasebe ve oran alanları için içsel olarak USD değerini tutabilir; kesin kripto talimatını bu değerle değiştirmeyin. Döndürülen ondalık dizeleri, son hassasiyet dahil, koruyun.\n\nYalnızca bir desteklenen ağı olan kripto para için ağ otomatik olarak seçilebilir. Belirli bir entegrasyon için `network`’yı açıkça sağlamak yine de önerilir. Stabilcoinler gibi çok ağlı varlıklar için, her zaman gönderin.\n\n## Idempotency ve retries\n\n`order_id`, kimliği doğrulanmış merchant projesine ait olarak kapsamlanmıştır ve oluşturma idempotency anahtarı olarak işlev görür. Eğer bir ödeme zaten mevcutsa, API o oturumu `state: 0` ile döndürür.\n\n> **WARNING:** Aynı `order_id` ile bir retry \"bu invoice'i güncelle**\" anlamına** gelmez. Değişen miktar, para birimi, geri çağrı, işaretleme, TTL veya yön alanları mevcut oturum geri döndüğü için göz ardı edilebilir. İlk talebi ısrarla devam ettirin ve kendi uygulamanızda çelişkili retries sorunu reddedin.\n\nÖnerilen oluşturma algoritması:\n\n1. Yerel ödeme denemenizi ve benzersiz `order_id` tek bir veritabanı işlemini ekleyin.\n2. İmzalanmış API isteği gönderin.\n3. Geri dönen `uuid` ve tam yanıtı ısrarla ver.\n4. HTTP sonucu kaybolursa, retry aynı istek veya sorgu `/v1/payment/info` tarafından `order_id` tarafından gönderilir.\n5. Sadece yukarı akış isteği zaman dolması nedeniyle ikinci yerel sipariş oluşturma.\n\n## Ödeme uç durumları\n\n| Durum | Doğru yol tutuşu |\n|-----------|------------------|\n| `address` / `qr` `null` | Ödeme yönlendirmesi henüz başlatılmadı. `url`'a yönlendirin veya yeni bir doğru belirtilmiş H2H invoice ile yeni bir `order_id` oluşturun. |\n| HTTP `400` doğrulama hatası | Alan düzeyinde `errors`'yi okuyun; retry değişmemiş girdi. |\n| HTTP `429` | Retry ile titrek üstel geri çekilme ve aynı `order_id` devam eder. |\n| HTTP `503` / `direction_disabled` | Yenile `/v1/directions`; yönü geçici olarak veya retry sonra gizleyin. |\n| Müşteri talebi timeout | Sonucu bilinmeyen gibi ele alın. Başka bir şey oluşturmadan önce `order_id` tarafından sorgulayın. |\n| `awaiting_confirmation` | Ödeyenin işlemi zincirde ve onay bekliyor. `txid` değerini saklayın, bekleme durumu gösterin ve `paid` / `overpaid` durumunu bekleyin. |\n| `underpaid_check` | Kısmi etkinliği saklayıp bir güncelleme veya daha sonraki bir durum bekleyin. Daha fazla mesaj geldiğinde iki kez kredi vermeyin. |\n| `underpaid` | Son eksik ödeme durumu. Yapılandırılmış yerine getirme/manuel inceleme politikanızı gerçek kredili tutara uygulayın. |\n| `overpaid` | Fazla parayla başarılı bir ödeme. reconciliation/iade politikası için gerçek tutarları aynı şekilde yerine getirin ve saklayın. |\n| `aml_lock` | Fonları otomatik olarak yerine getirmeyin veya serbest bırakmayın; uyumluluk/destek iş akışına yönlendirin. |\n| `cancel` | Invoice süresi doldu veya iptal edildi. Bir zincir üzerindeki gecikmiş transferin imkansız olduğunu varsaymayın; herhangi bir sonraki olayı destek ile uzlaştırın. |\n\nTarayıcı dönüş URL’si yalnızca gezinme içindir. Bir müşteri ödemeden açabilir, ödedikten sonra kapatabilir veya daha sonra tekrar oynatabilir. Yalnızca doğrulanmış bir API/webhook durumu merchant siparişini sonuçlandırabilir.\n\n## Ödeme bilgisi\n\nMevcut ödeme durumunu `uuid` veya `order_id` ile alın.\n\n### İstek parametreleri\n\n| Alan | Tip | Gerekli | Açıklama | Değerler |\n|------|-----|---------|----------|----------|\n| `uuid` | string | evet\\* | Ödeme UUID (oluşturmadaki `result.uuid`'den) |  |\n| `order_id` | string | evet\\* | Sipariş ID'niz |  |\n\n> **INFO:** `uuid` veya `order_id`'den en az biri gereklidir.\n\nÖdeyenin işlemi ağ onaylarını beklerken yanıt, `txid` alanı doldurulmuş ve `confirmations` nesnesi eklenmiş şekilde `payment_status: awaiting_confirmation` döner (bkz. [References](/api/references#confirmation-progress)).\n\n#### Interactive request: `POST /v1/payment/info`\n  - `uuid` (string)\n  - `order_id` (string)\n\n> **INFO:** Onay ilerlemesi mevcut olduğunda `result.confirmations` döndürülür. `current` gözlemlenen onay sayısıdır, `required` ise gereken sayıdır. Onay verisi yoksa alan yanıttan çıkarılır.\n\n```json\n{\n  \"confirmations\": {\n    \"current\": 12,\n    \"required\": 20\n  }\n}\n```\n\n## Ödeme listesi\n\nFiltreleme ve sayfalama ile tüm ödemelerin bir listesini alın.\n\n### İstek parametreleri\n\n| Alan | Tip | Gerekli | Açıklama | Değerler |\n|------|-----|---------|----------|----------|\n| `status` | string | hayır | Ödeme durumuna göre filtre (bkz. [References](/api/references)) | `pending`, `check`, `awaiting_confirmation`, `paid`, `underpaid_check`, `underpaid`, `overpaid`, `cancel` |\n| `date_from` | date | hayır | Başlangıç tarihi (YYYY-MM-DD), örn. `2026-01-01` |  |\n| `date_to` | date | hayır | Bitiş tarihi (YYYY-MM-DD), örn. `2026-01-31` |  |\n| `page` | int | hayır | Sayfa numarası, varsayılan `1` |  |\n| `per_page` | int | hayır | Sayfa başına öğe, varsayılan `15`, en fazla `5000` |  |\n\n#### Interactive request: `POST /v1/payment/list`\n  - `status` (enum): pending,check,awaiting_confirmation,paid,underpaid_check,underpaid,overpaid,cancel\n  - `date_from` (string)\n  - `date_to` (string)\n  - `page` (integer)\n  - `per_page` (integer)"
+  },
+  {
+    "slug": "payouts",
+    "locale": "tr",
+    "title": "Çekim API'si",
+    "description": "Merchant bakiyenizden herhangi bir blockchain adresine çekim gönderin.",
+    "headings": [
+      {
+        "level": 2,
+        "text": "Çekim oluştur",
+        "slug": "create-payout"
+      },
+      {
+        "level": 3,
+        "text": "İstek parametreleri",
+        "slug": "request-parameters"
+      },
+      {
+        "level": 3,
+        "text": "İstek örnekleri",
+        "slug": "request-examples"
+      },
+      {
+        "level": 3,
+        "text": "Yanıt örneği",
+        "slug": "response-example"
+      },
+      {
+        "level": 2,
+        "text": "Çekim hesaplama",
+        "slug": "calculate-payout"
+      },
+      {
+        "level": 3,
+        "text": "İstek parametreleri",
+        "slug": "calc-request-parameters"
+      },
+      {
+        "level": 3,
+        "text": "İstek örneği",
+        "slug": "calc-request-example"
+      },
+      {
+        "level": 3,
+        "text": "Yanıt örneği",
+        "slug": "calc-response-example"
+      },
+      {
+        "level": 2,
+        "text": "Çekim bilgileri",
+        "slug": "payout-info"
+      },
+      {
+        "level": 2,
+        "text": "Çekim durumu",
+        "slug": "payout-status"
+      },
+      {
+        "level": 3,
+        "text": "Path parametreleri",
+        "slug": "path-parameters"
+      },
+      {
+        "level": 3,
+        "text": "Yanıt örneği",
+        "slug": "response-example-status"
+      },
+      {
+        "level": 2,
+        "text": "Yanıt alanları",
+        "slug": "response-fields"
+      },
+      {
+        "level": 2,
+        "text": "Çekim durumları",
+        "slug": "payout-statuses"
+      },
+      {
+        "level": 2,
+        "text": "Hata türleri",
+        "slug": "error-types"
+      },
+      {
+        "level": 2,
+        "text": "Webhook bildirimleri",
+        "slug": "webhook-notifications"
+      },
+      {
+        "level": 3,
+        "text": "Payload",
+        "slug": "payload"
+      }
+    ],
+    "markdown": "Çekim API'si, merchant bakiyenizden herhangi bir blockchain adresine programatik olarak para çekmenize olanak tanır.\n\n> **WARNING:** Tüm Çekim endpoint'leri için `sign` imzasını üretmek üzere ayrı bir **Payout API key** kullanmalısınız. Bu anahtar normal API key'inizden farklıdır ve proje ayarlarınızda oluşturulmalıdır.\n\n## Çekim oluştur\n\nMerchant bakiyenizden bir çekim isteği oluşturur.\n\n`POST /v1/payout`\n\n### İstek parametreleri\n\n| Alan | Tip | Gerekli | Açıklama |\n|------|-----|---------|----------|\n| `currency` | string | evet | Çekim para birimi (bkz. [References](/api/references)) |\n| `network` | string | evet | Ağ kodu (bkz. [References](/api/references)) |\n| `amount` | string | evet | Çekim tutarı |\n| `to_address` | string | evet | Alıcı blockchain adresi |\n| `order_id` | string | hayır | **Idempotency anahtarı** — proje içinde benzersiz. Aynı `order_id` ile yapılan tekrar `POST` yeni bir çekim oluşturmaz — onun yerine mevcut olan döner |\n| `description` | string \\| null | hayır | İsteğe bağlı açıklama, en fazla 500 karakter; örneğin `#client1`. [İşlem açıklaması](/api/general#transaction-description). |\n| `url_callback` | string | hayır | Çekim webhook'ları için URL. Bu çekim için webhook'ları devre dışı bırakmak için boş bırakın |\n| `memo` | string \\| null | hayır | Hedef etiketi / memo. Şu anda yalnızca **TON** ve **SOL** ağları tarafından kullanılır; en fazla 255 karakter |\n| `from_currency` | string | hayır | Çekim anında düşülerek otomatik olarak `currency`'ye dönüştürülen kaynak bakiye. Bakiyenizi `USDT` gibi bir stabilcoinde tutarken volatil varlıklarla (`BTC`, `ETH`, …) çekim yapmanıza olanak tanır — volatil kriptoyu kendiniz tutmak zorunda kalmazsınız. USDT bakiyesinden düşmek için `\"USDT\"` geçirin |\n| `fee_option` | string | hayır | Ücretlerin nasıl tahsil edileceği. `deduct` (varsayılan) — ağ + platform ücretleri `amount`'tan düşülür, alıcı `amount - fees` alır. `add` — ücretler üste eklenir, merchant'tan `amount + fees` düşülür, alıcı tam olarak `amount` alır |\n\n> **INFO:** **Idempotency.** Bir proje içinde, çekim `order_id` ile benzersizdir. Aynı `order_id` ile aynı `POST` isteğini yeniden göndermek **güvenlidir** — API, bir kopya oluşturmak yerine mevcut çekimi döner. Production çekimleri için her zaman bir `order_id` geçirin.\n\n### İstek örnekleri\n\n```bash\ncurl -X POST https://api.2328.io/api/v1/payout \\\n  -H \"Content-Type: application/json\" \\\n  -H \"User-Agent: MyShop/1.0 (+https://myshop.example)\" \\\n  -H \"project: YOUR_PROJECT_UUID\" \\\n  -H \"sign: YOUR_HMAC_SIGNATURE\" \\\n  -d '{\"currency\":\"TRX\",\"network\":\"TRX-TRC20\",\"amount\":\"1.00\",\"to_address\":\"TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t\",\"order_id\":\"9ed25264-8be4-439f-acf5-2a8732538d27\",\"description\":\"#client1\",\"url_callback\":\"https://your-site.com/webhook/payout\",\"memo\":null,\"fee_option\":\"deduct\"}'\n```\n\n```php\n<?php\nfunction apiSign(string $body, string $apiKey): string {\n    return hash_hmac('sha256', base64_encode($body), $apiKey);\n}\n\n$project = 'YOUR_PROJECT_UUID';\n$apiKey  = 'YOUR_PAYOUT_API_KEY';\n\n$data = [\n    'currency'     => 'TRX',\n    'network'      => 'TRX-TRC20',\n    'amount'       => '1.00',\n    'to_address'   => 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t',\n    'order_id'     => '9ed25264-8be4-439f-acf5-2a8732538d27',\n    'description'  => '#client1',\n    'url_callback' => 'https://your-site.com/webhook/payout',\n    'memo'         => null,\n    'fee_option'   => 'deduct',\n];\n\n$body = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);\n$sign = apiSign($body, $apiKey);\n\n$ch = curl_init('https://api.2328.io/api/v1/payout');\ncurl_setopt_array($ch, [\n    CURLOPT_RETURNTRANSFER => true,\n    CURLOPT_POST           => true,\n    CURLOPT_POSTFIELDS     => $body,\n    CURLOPT_HTTPHEADER     => [\n        'Content-Type: application/json',\n        'User-Agent: MyShop/1.0 (+https://myshop.example)',\n        \"project: $project\",\n        \"sign: $sign\",\n    ],\n]);\n$response = json_decode(curl_exec($ch), true);\n```\n\n```javascript\nimport { createHmac } from \"crypto\";\n\nfunction apiSign(body, apiKey) {\n  const base64 = Buffer.from(body, \"utf8\").toString(\"base64\");\n  return createHmac(\"sha256\", apiKey).update(base64).digest(\"hex\");\n}\n\nconst PROJECT_UUID    = \"YOUR_PROJECT_UUID\";\nconst PAYOUT_API_KEY  = process.env.PAYOUT_API_KEY;\n\nconst data = {\n  currency:     \"TRX\",\n  network:      \"TRX-TRC20\",\n  amount:       \"1.00\",\n  to_address:   \"TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t\",\n  order_id:     \"9ed25264-8be4-439f-acf5-2a8732538d27\",\n  description:  \"#client1\",\n  url_callback: \"https://your-site.com/webhook/payout\",\n  memo:         null,\n  fee_option:   \"deduct\",\n};\n\nconst body = JSON.stringify(data);\nconst sign = apiSign(body, PAYOUT_API_KEY);\n\nconst res = await fetch(\"https://api.2328.io/api/v1/payout\", {\n  method: \"POST\",\n  headers: {\n    \"Content-Type\": \"application/json\",\n    \"User-Agent\":   \"MyShop/1.0 (+https://myshop.example)\",\n    project:        PROJECT_UUID,\n    sign,\n  },\n  body,\n});\nconst json = await res.json();\n```\n\n```python\nimport json\nimport hmac\nimport hashlib\nimport base64\nimport httpx\n\ndef api_sign(body: str, api_key: str) -> str:\n    b64 = base64.b64encode(body.encode(\"utf-8\")).decode()\n    return hmac.new(api_key.encode(), b64.encode(), hashlib.sha256).hexdigest()\n\nPROJECT_UUID    = \"YOUR_PROJECT_UUID\"\nPAYOUT_API_KEY  = \"YOUR_PAYOUT_API_KEY\"\n\ndata = {\n    \"currency\":     \"TRX\",\n    \"network\":      \"TRX-TRC20\",\n    \"amount\":       \"1.00\",\n    \"to_address\":   \"TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t\",\n    \"order_id\":     \"9ed25264-8be4-439f-acf5-2a8732538d27\",\n    \"description\":  \"#client1\",\n    \"url_callback\": \"https://your-site.com/webhook/payout\",\n    \"memo\":         None,\n    \"fee_option\":   \"deduct\",\n}\n\nbody = json.dumps(data, separators=(\",\", \":\"), ensure_ascii=False)\nsign = api_sign(body, PAYOUT_API_KEY)\n\nr = httpx.post(\n    \"https://api.2328.io/api/v1/payout\",\n    headers={\n        \"Content-Type\": \"application/json\",\n        \"User-Agent\":   \"MyShop/1.0 (+https://myshop.example)\",\n        \"project\":      PROJECT_UUID,\n        \"sign\":         sign,\n    },\n    content=body.encode(\"utf-8\"),\n)\nresponse = r.json()\n```\n\n```go\npackage main\n\nimport (\n    \"bytes\"\n    \"crypto/hmac\"\n    \"crypto/sha256\"\n    \"encoding/base64\"\n    \"encoding/hex\"\n    \"encoding/json\"\n    \"net/http\"\n)\n\nfunc apiSign(body []byte, apiKey string) string {\n    b64 := base64.StdEncoding.EncodeToString(body)\n    h := hmac.New(sha256.New, []byte(apiKey))\n    h.Write([]byte(b64))\n    return hex.EncodeToString(h.Sum(nil))\n}\n\nfunc marshalCanonical(v any) ([]byte, error) {\n    var buf bytes.Buffer\n    enc := json.NewEncoder(&buf)\n    enc.SetEscapeHTML(false)\n    if err := enc.Encode(v); err != nil {\n        return nil, err\n    }\n    return bytes.TrimRight(buf.Bytes(), \"\\n\"), nil\n}\n\ntype CreatePayout struct {\n    Currency    string  `json:\"currency\"`\n    Network     string  `json:\"network\"`\n    Amount      string  `json:\"amount\"`\n    ToAddress   string  `json:\"to_address\"`\n    OrderID     string  `json:\"order_id\"`\n    Description string  `json:\"description\"`\n    URLCallback string  `json:\"url_callback\"`\n    Memo        *string `json:\"memo\"`\n    FeeOption   string  `json:\"fee_option\"`\n}\n\nfunc main() {\n    const projectUUID   = \"YOUR_PROJECT_UUID\"\n    const payoutAPIKey  = \"YOUR_PAYOUT_API_KEY\"\n\n    data := CreatePayout{\n        Currency:    \"TRX\",\n        Network:     \"TRX-TRC20\",\n        Amount:      \"1.00\",\n        ToAddress:   \"TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t\",\n        OrderID:     \"9ed25264-8be4-439f-acf5-2a8732538d27\",\n        Description: \"#client1\",\n        URLCallback: \"https://your-site.com/webhook/payout\",\n        Memo:        nil,\n        FeeOption:   \"deduct\",\n    }\n\n    body, err := marshalCanonical(data)\n    if err != nil {\n        panic(err)\n    }\n    sign := apiSign(body, payoutAPIKey)\n\n    req, _ := http.NewRequest(\"POST\",\n        \"https://api.2328.io/api/v1/payout\",\n        bytes.NewReader(body))\n    req.Header.Set(\"Content-Type\", \"application/json\")\n    req.Header.Set(\"User-Agent\", \"MyShop/1.0 (+https://myshop.example)\")\n    req.Header.Set(\"project\", projectUUID)\n    req.Header.Set(\"sign\", sign)\n\n    resp, err := http.DefaultClient.Do(req)\n    if err != nil {\n        panic(err)\n    }\n    defer resp.Body.Close()\n}\n```\n\n### Yanıt örneği\n\n```json\n{\n  \"state\": 0,\n  \"result\": {\n    \"uuid\": \"019dea62-1727-72aa-ac2c-eaf2ade193ef\",\n    \"order_id\": \"9ed25264-8be4-439f-acf5-2a8732538d27\",\n    \"description\": \"#client1\",\n    \"status\": \"pending\",\n    \"currency\": \"TRX\",\n    \"network\": \"TRX-TRC20\",\n    \"amount\": \"1.00\",\n    \"merchant_amount\": \"1\",\n    \"network_amount\": \"0.89\",\n    \"amount_usd\": \"0.33\",\n    \"to_address\": \"TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t\",\n    \"memo\": null,\n    \"txid\": null,\n    \"tx_explorer_url\": null,\n    \"block_number\": null,\n    \"error_type\": null,\n    \"created_at\": \"2026-05-02T23:29:50+03:00\",\n    \"updated_at\": \"2026-05-02T23:29:50+03:00\"\n  }\n}\n```\n\n> **INFO:** `description` — Aşağıdaki kimliği doğrulanmış uç noktaların döndürdüğü kayıtlı açıklama veya `null`. [İşlem açıklaması](/api/general#transaction-description).\n> \n> `POST /v1/payout`; `POST /v1/payout/info`; `GET /v1/payout/status/{uuid}`.\n\n> **INFO:** **Ücretler.** Varsayılan `fee_option: deduct` — ağ + platform ücretleri `amount`'tan düşülür (alıcı `amount - fees` alır). Ücretleri üste eklemek için `fee_option: add` geçirin — alıcı tam olarak `amount` alır ve merchant'tan `amount + fees` düşülür.\n\n## Çekim hesaplama\n\nÇekim tutarlarını ve ücretlerini **çekim oluşturmadan** ve bakiyenizden düşmeden tahmin eder. Kullanıcıya onaydan önce alacağı (veya ödeyeceği) tutarı tam olarak göstermek için kullanın.\n\n`POST /v1/payout/calc`\n\n### İstek parametreleri\n\n[Çekim oluştur](#create-payout) ile aynıdır — aynı alanlar, aynı imza. `description`, `order_id`, `url_callback`, `to_address` ve `memo` alanları kabul edilir ancak yok sayılır: hiçbir çekim kaydı oluşmaz ve callback gönderilmez.\n\n`description`, `/v1/payout/calc` tarafından yok sayılır: ücretleri etkilemez, kaydedilmez ve döndürülmez.\n\n### İstek örneği\n\n```bash\ncurl -X POST https://api.2328.io/api/v1/payout/calc \\\n  -H \"Content-Type: application/json\" \\\n  -H \"User-Agent: MyShop/1.0 (+https://myshop.example)\" \\\n  -H \"project: YOUR_PROJECT_UUID\" \\\n  -H \"sign: YOUR_HMAC_SIGNATURE\" \\\n  -d '{\"currency\":\"USDT\",\"network\":\"TRX-TRC20\",\"amount\":\"100\",\"fee_option\":\"add\"}'\n```\n\n### Yanıt örneği\n\n```json\n{\n  \"state\": 0,\n  \"result\": {\n    \"currency\": \"USDT\",\n    \"network\": \"TRX-TRC20\",\n    \"amount\": \"100\",\n    \"fee_option\": \"add\",\n    \"merchant_amount\": \"103.00000000\",\n    \"network_amount\": \"100\",\n    \"total_fee\": \"3.00000000\",\n    \"total_fee_usd\": \"3.00000000\"\n  }\n}\n```\n\n> **INFO:** **Yalnızca önizleme.** Bu endpoint salt okunurdur — hiçbir bakiye düşülmez ve çekim kaydı oluşturulmaz. Arayüzünüzde ücret dökümünü göstermek için ihtiyaç duydukça çağırabilirsiniz.\n\n## Çekim bilgileri\n\nSistem `uuid` değeri veya kendi `order_id` değerinizle güncel çekim bilgilerini alın.\n\n`POST /v1/payout/info`\n\n- `uuid` — çekim oluşturulurken `result.uuid` içinde döndürülen çekim UUID'si.\n- `order_id` — çekim oluşturulurken gönderdiğiniz çekim kimliği.\n\n`uuid` veya `order_id` alanlarından en az biri zorunludur. İkisi de gönderilirse, doğrulanmış projedeki aynı çekimi tanımlamalıdır.\n\n```bash\ncurl -X POST https://api.2328.io/api/v1/payout/info \\\n  -H \"Content-Type: application/json\" \\\n  -H \"User-Agent: MyShop/1.0 (+https://myshop.example)\" \\\n  -H \"project: YOUR_PROJECT_UUID\" \\\n  -H \"sign: YOUR_HMAC_SIGNATURE\" \\\n  -d '{\"order_id\":\"4dfdcc84402b1185b71cbe399321533e\"}'\n```\n\n`sign` değerini Payout API key ile tam JSON istek gövdesinden hesaplayın. Yanıt, aşağıdaki durum endpoint'iyle aynı `result` şemasını kullanır.\n\n## Çekim durumu\n\nBir çekim isteğinin durumunu alın.\n\n`GET /v1/payout/status/{uuid}`\n\n### Path parametreleri\n\n| Alan | Tip | Gerekli | Açıklama |\n|------|-----|---------|----------|\n| `uuid` | string | evet | Çekim UUID (oluşturmadaki `result.uuid`'den) |\n\n### Yanıt örneği\n\n```json\n{\n  \"state\": 0,\n  \"result\": {\n    \"uuid\": \"019dff1f-0dbd-7277-8d45-271e7775388f\",\n    \"order_id\": \"4dfdcc84402b1185b71cbe399321533e\",\n    \"description\": \"#client1\",\n    \"status\": \"completed\",\n    \"currency\": \"TRX\",\n    \"network\": \"TRX-TRC20\",\n    \"amount\": \"3.00\",\n    \"merchant_amount\": \"3.00\",\n    \"network_amount\": \"3.00\",\n    \"amount_usd\": \"1.04\",\n    \"to_address\": \"THauRv5tcucQRohXg8NiyGTk16DX1XQG5x\",\n    \"memo\": null,\n    \"txid\": \"9242e533703704ef3eaba840f70b4a26333e72c943377ee375fea17badb53def\",\n    \"tx_explorer_url\": \"https://tronscan.org/#/transaction/9242e533703704ef3eaba840f70b4a26333e72c943377ee375fea17badb53def\",\n    \"block_number\": null,\n    \"error_type\": null,\n    \"created_at\": \"2026-05-07T00:08:38+03:00\",\n    \"updated_at\": \"2026-05-07T00:08:54+03:00\",\n    \"confirmations\": {\n      \"current\": 20,\n      \"required\": 20\n    },\n    \"from_currency\": \"USDT\",\n    \"debited_amount\": \"1.050735\",\n    \"debited_currency\": \"USDT\"\n  }\n}\n```\n\n> **INFO:** Bu GET isteği için imza boş bir gövdeden hesaplanır:\n> `hash_hmac('sha256', base64_encode(''), $apiKey)`\n\n## Yanıt alanları\n\n`POST /v1/payout`, `POST /v1/payout/info` ve `GET /v1/payout/status/{uuid}` çağrılarının `result` alanında dönen alanlar:\n\n| Alan | Tip | Açıklama |\n|------|-----|----------|\n| `uuid` | string | Sistem tarafından atanan çekim UUID'si |\n| `order_id` | string | Dahili çekim tanımlayıcınız (proje içinde benzersiz) |\n| `description` | string \\| null | İsteğe bağlı açıklama, en fazla 500 karakter; örneğin `#client1`. [İşlem açıklaması](/api/general#transaction-description). |\n| `status` | string | Mevcut çekim durumu (aşağıya bakın) |\n| `currency` | string | Çekim para birimi |\n| `network` | string | Ağ kodu |\n| `amount` | string | Talep edildiği şekliyle çekim tutarı |\n| `merchant_amount` | string | Merchant bakiyesinden düşülen tutar |\n| `confirmations` | object (optional) | Onay ilerlemesi: `current` gözlemlenen, `required` gereken sayıdır. Mevcut değilse alan yanıttan çıkarılır. |\n| `network_amount` | string | Zincir üzerinde gerçekten gönderilen tutar (ağ + platform ücretlerinden sonra) |\n| `amount_usd` | string | Çekim tutarının USD karşılığı |\n| `to_address` | string | Alıcı blockchain adresi |\n| `memo` | string \\| null | Hedef etiketi / memo (TON, SOL). Aksi halde `null` |\n| `txid` | string \\| null | Blockchain işlem hash'i. İşlem gönderilene kadar `null` |\n| `tx_explorer_url` | string \\| null | Blockchain gezginindeki işlem URL'si. `txid` yoksa veya transfer dahili P2P ise `null` olur. |\n| `block_number` | int \\| null | İşlemin dahil edildiği blok numarası. Dahil edilene kadar `null` |\n| `error_type` | string \\| null | `status = failed` olduğunda hata nedeni (aşağıdaki Hata türlerine bakın). Aksi halde `null` |\n| `created_at` | string (ISO 8601) | Çekim oluşturma zamanı |\n| `updated_at` | string (ISO 8601) | Son durum değişikliği zamanı |\n| `confirmations` | object | Zincir üzerindeki onay ilerlemesi, `current` / `required`. İşlem ağa yayınlandıktan sonra bulunur (bkz. [References](/api/references#confirmation-progress)) |\n| `from_currency` | string \\| null | Otomatik dönüştürme kullanıldığında çekimin düşüldüğü kaynak bakiye (örn. `BTC` çekimi için `USDT`). Dönüştürme yapılmadıysa `null` |\n| `debited_amount` | string \\| null | Dönüştürmeden sonra kaynak bakiyeden gerçekten düşülen tutar. Yalnızca otomatik dönüştürme kullanıldığında mevcuttur |\n| `debited_currency` | string \\| null | `debited_amount`'un para birimi — fonların düşüldüğü bakiye |\n\n## Çekim durumları\n\n`status` alanı aşağıdaki değerleri alabilir:\n\n| Durum | Açıklama |\n|-------|----------|\n| `pending` | Oluşturuldu, işlenmeyi bekliyor |\n| `awaiting_confirmation` | Ağa yayınlandı, onaylar bekleniyor — `txid` dolu |\n| `completed` | Başarıyla tamamlandı — `txid` ayarlandı |\n| `failed` | Gönderim hatası — bkz. `error_type` |\n| `cancelled` | İptal edildi |\n\n## Hata türleri\n\n`status = failed` olduğunda `error_type` alanı nedeni açıklar:\n\n| Kod | Açıklama |\n|-----|----------|\n| `aml_risk` | Çekim AML risk kontrolleri tarafından engellendi (alıcı adres yüksek riskli olarak işaretlendi) |\n\n## Webhook bildirimleri\n\nBir çekimin durumu değiştiğinde, sistem çekim oluşturulurken geçirilen `url_callback` URL'ine bir `POST` webhook gönderir. `url_callback` sağlanmadıysa, o çekim için webhook gönderilmez.\n\n- **Method:** `POST`\n- **Content-Type:** `application/json`\n- **İmza:** istek gövdesindeki `sign` alanı, **Payout API key** ile hesaplanır (çekim isteklerini imzalamak için kullanılan aynı anahtar).\n\nBir payout, işlem ağa yayınlandığında (`status: awaiting_confirmation`, `txid` dolu) ve ardından `completed` ya da `failed` durumuna geçtiğinde webhook gönderir.\n\nPayload, `GET /v1/payout/status/{uuid}` yanıtının `result` nesnesini `description` olmadan içerir ve doğrulama için `sign` ekler.\n\n### Payload\n\n```json\n{\n  \"uuid\": \"019dff1f-0dbd-7277-8d45-271e7775388f\",\n  \"order_id\": \"4dfdcc84402b1185b71cbe399321533e\",\n  \"status\": \"completed\",\n  \"currency\": \"TRX\",\n  \"network\": \"TRX-TRC20\",\n  \"amount\": \"3.00\",\n  \"merchant_amount\": \"3.00\",\n  \"network_amount\": \"3.00\",\n  \"amount_usd\": \"1.04\",\n  \"to_address\": \"THauRv5tcucQRohXg8NiyGTk16DX1XQG5x\",\n  \"memo\": null,\n  \"txid\": \"9242e533703704ef3eaba840f70b4a26333e72c943377ee375fea17badb53def\",\n  \"tx_explorer_url\": \"https://tronscan.org/#/transaction/9242e533703704ef3eaba840f70b4a26333e72c943377ee375fea17badb53def\",\n  \"block_number\": null,\n  \"error_type\": null,\n  \"created_at\": \"2026-05-07T00:08:38+03:00\",\n  \"updated_at\": \"2026-05-07T00:08:54+03:00\",\n  \"confirmations\": {\n    \"current\": 20,\n    \"required\": 20\n  },\n  \"from_currency\": \"USDT\",\n  \"debited_amount\": \"1.050735\",\n  \"debited_currency\": \"USDT\",\n  \"sign\": \"925ad7bf3d6841864101f7cc2c7e30652e70a06cdb04dbe07a0129480000ce4a\"\n}\n```\n\n> **WARNING:** **İmzayı doğrulama.** [Ödeme webhook'larıyla](/api/webhooks) aynı algoritmayı kullanın, ancak normal API key yerine **Payout API key** ile imzalayın. `sign` alanını çıkarın, kalan payload'u JSON'a encode edin, Base64 ile encode edin, ardından `hash_hmac('sha256', $base64, $payoutApiKey)` hesaplayın ve alınan `sign` ile karşılaştırın."
+  },
+  {
+    "slug": "static-wallets",
+    "locale": "tr",
+    "title": "Statik Cüzdanlar",
+    "description": "Belirli bir siparişe veya kullanıcıya bağlı kalıcı yatırma adresleri; tekrarlayan ve uzun vadeli ödemeler için ideal.",
+    "headings": [
+      {
+        "level": 2,
+        "text": "Statik cüzdan oluştur",
+        "slug": "create-static-wallet"
+      },
+      {
+        "level": 3,
+        "text": "İstek parametreleri",
+        "slug": "request-parameters"
+      },
+      {
+        "level": 3,
+        "text": "İstek örneği",
+        "slug": "request-example"
+      },
+      {
+        "level": 3,
+        "text": "Yanıt örneği",
+        "slug": "response-example"
+      },
+      {
+        "level": 2,
+        "text": "Cüzdan bilgisi",
+        "slug": "wallet-info"
+      },
+      {
+        "level": 3,
+        "text": "İstek parametreleri",
+        "slug": "request-parameters-info"
+      },
+      {
+        "level": 3,
+        "text": "Yanıt örneği",
+        "slug": "response-example-info"
+      },
+      {
+        "level": 2,
+        "text": "Cüzdan listesi",
+        "slug": "wallet-list"
+      },
+      {
+        "level": 3,
+        "text": "İstek parametreleri",
+        "slug": "request-parameters-list"
+      },
+      {
+        "level": 3,
+        "text": "Yanıt örneği",
+        "slug": "response-example-list"
+      },
+      {
+        "level": 2,
+        "text": "Cüzdanı etkinleştir / devre dışı bırak",
+        "slug": "enable-disable-wallet"
+      },
+      {
+        "level": 3,
+        "text": "İstek",
+        "slug": "request"
+      },
+      {
+        "level": 3,
+        "text": "Yanıt örneği",
+        "slug": "response-example-toggle"
+      },
+      {
+        "level": 2,
+        "text": "Cüzdan işlemleri",
+        "slug": "wallet-transactions"
+      },
+      {
+        "level": 3,
+        "text": "İstek parametreleri",
+        "slug": "request-parameters-transactions"
+      },
+      {
+        "level": 3,
+        "text": "Yanıt örneği",
+        "slug": "response-example-transactions"
+      },
+      {
+        "level": 2,
+        "text": "Statik cüzdan webhook'ları",
+        "slug": "static-wallet-webhooks"
+      },
+      {
+        "level": 3,
+        "text": "Webhook payload'u",
+        "slug": "webhook-payload"
+      },
+      {
+        "level": 3,
+        "text": "Alan referansı",
+        "slug": "field-reference"
+      },
+      {
+        "level": 2,
+        "text": "En iyi uygulamalar",
+        "slug": "best-practices"
+      },
+      {
+        "level": 2,
+        "text": "Yaşam döngüsü ve idempotency",
+        "slug": "lifecycle-and-idempotency"
+      },
+      {
+        "level": 2,
+        "text": "Semantik etkinleştir ve devre dışı bırak",
+        "slug": "enable-and-disable-semantics"
+      },
+      {
+        "level": 2,
+        "text": "Static wallet Uç durumlar",
+        "slug": "static-wallet-edge-cases"
+      },
+      {
+        "level": 2,
+        "text": "Reconciliation modeli",
+        "slug": "reconciliation-model"
+      }
+    ],
+    "markdown": "Statik cüzdanlar, kripto para ödemeleri almak için kalıcı adreslerdir. Belirli bir `order_id`'ye bağlıdırlar ve `project_id + order_id + currency + network` kombinasyonuyla benzersizdirler.\n\nStatik cüzdanları şunlar için kullanın:\n\n- Aynı kullanıcıdan tekrarlayan yatırımlar\n- Bir kullanıcı profilinde gösterilen uzun vadeli ödeme adresleri\n- Kullanıcı başına stabil bir adres istediğiniz yüksek hacimli yatırım akışları\n\n## Statik cüzdan oluştur\n\n`POST /v1/static-wallet`\n\n### İstek parametreleri\n\n| Alan | Tip | Gerekli | Açıklama |\n|------|-----|---------|----------|\n| `currency` | string | evet | Kripto para (USDT, BTC, ETH vb.) |\n| `network` | string | evet | Ağ kodu |\n| `order_id` | string | evet | Sipariş/kullanıcı ID'niz (en fazla 255 karakter) |\n| `description` | string \\| null | hayır | İsteğe bağlı açıklama, en fazla 500 karakter; örneğin `#client1`. [İşlem açıklaması](/api/general#transaction-description). |\n| `label` | string | hayır | Cüzdan etiketi (en fazla 255 karakter) |\n| `url_callback` | string | evet | Webhook bildirimleri için URL |\n| `invite_code` | string | hayır | Yönlendiren kodu |\n\n### İstek örneği\n\n```json\n{\n  \"currency\": \"USDT\",\n  \"network\": \"TRX-TRC20\",\n  \"order_id\": \"USER-123\",\n  \"description\": \"#client1\",\n  \"label\": \"User deposit #123\",\n  \"url_callback\": \"https://your-site.com/webhook/static\"\n}\n```\n\n### Yanıt örneği\n\n```json\n{\n  \"state\": 0,\n  \"result\": {\n    \"uuid\": \"019b2265-34d8-7001-a230-8f97de90d481\",\n    \"address\": \"TXYZabc123...\",\n    \"currency\": \"USDT\",\n    \"network\": \"TRX-TRC20\",\n    \"label\": \"User deposit #123\",\n    \"order_id\": \"USER-123\",\n    \"description\": \"#client1\",\n    \"status\": \"active\",\n    \"url\": \"https://go.2328.io/static/019b2265-34d8-7001-a230-8f97de90d481\",\n    \"created_at\": \"2026-01-20T12:00:00Z\",\n    \"qr\": \"data:image/png;base64,iVBORw0...\"\n  }\n}\n```\n\n> **INFO:** `description` — Aşağıdaki kimliği doğrulanmış uç noktaların döndürdüğü kayıtlı açıklama veya `null`. [İşlem açıklaması](/api/general#transaction-description).\n> \n> `POST /v1/static-wallet`; `POST /v1/static-wallet/info`; `POST /v1/static-wallet/list`; `POST /v1/static-wallet/transactions`.\n\n## Cüzdan bilgisi\n\nStatik cüzdan bilgisini `uuid` veya `address` ile alın.\n\n`POST /v1/static-wallet/info`\n\n### İstek parametreleri\n\n| Alan | Tip | Gerekli | Açıklama |\n|------|-----|---------|----------|\n| `uuid` | string | evet* | Statik cüzdan UUID'si |\n| `address` | string | evet* | Blockchain cüzdan adresi |\n\n> **INFO:** `uuid` veya `address`'ten en az biri gereklidir.\n\n### Yanıt örneği\n\n```json\n{\n  \"state\": 0,\n  \"result\": {\n    \"uuid\": \"019b2265-34d8-7001-a230-8f97de90d481\",\n    \"description\": \"#client1\",\n    \"address\": \"TXYZabc123...\",\n    \"currency\": \"USDT\",\n    \"network\": \"TRX-TRC20\",\n    \"status\": \"active\",\n    \"total_received\": \"1250.50\",\n    \"transactions_count\": 3,\n    \"created_at\": \"2026-01-20T12:00:00Z\",\n    \"qr\": \"data:image/png;base64,iVBORw0...\"\n  }\n}\n```\n\n- `total_received` — bu cüzdan tarafından alınan tüm yatırımların toplamı, `currency` cinsinden.\n- `transactions_count` — şu ana kadar alınan yatırım sayısı.\n- `qr` — yatırma adresinin Base64 ile encode edilmiş QR data URI'si (statik cüzdanlar için her zaman mevcuttur, adres oluşturma sırasında atanır).\n\n## Cüzdan listesi\n\n`POST /v1/static-wallet/list`\n\n### İstek parametreleri\n\n| Alan | Tip | Gerekli | Açıklama |\n|------|-----|---------|----------|\n| `status` | string | hayır | Duruma göre filtre (`active`, `inactive`) |\n| `currency` | string | hayır | Para birimine göre filtre |\n| `network` | string | hayır | Ağa göre filtre |\n| `order_id` | string | hayır | order_id'ye göre filtre |\n| `page` | int | hayır | Sayfa numarası (varsayılan: 1) |\n| `per_page` | int | hayır | Sayfa başına öğe (varsayılan: 20, en fazla: 100) |\n\n### Yanıt örneği\n\n```json\n{\n  \"state\": 0,\n  \"result\": {\n    \"items\": [\n      {\n        \"uuid\": \"019b2265-...\",\n        \"description\": \"#client1\",\n        \"address\": \"TXYZabc123...\",\n        \"currency\": \"USDT\",\n        \"network\": \"TRX-TRC20\",\n        \"status\": \"active\",\n        \"total_received\": \"1250.50\",\n        \"transactions_count\": 3\n      }\n    ],\n    \"paginate\": {\n      \"count\": 1,\n      \"current_page\": 1,\n      \"per_page\": 20,\n      \"total\": 1,\n      \"total_pages\": 1,\n      \"has_more\": false\n    }\n  }\n}\n```\n\n## Cüzdanı etkinleştir / devre dışı bırak\n\nBir statik cüzdanın yeni ödemeleri kabul edip etmeyeceğini değiştirin.\n\n`POST /v1/static-wallet/disable`\n\n`POST /v1/static-wallet/enable`\n\n### İstek\n\nHer iki endpoint de tek bir parametre alır:\n\n```json\n{\n  \"uuid\": \"019b2265-34d8-7001-a230-8f97de90d481\"\n}\n```\n\n### Yanıt örneği\n\n```json\n{\n  \"state\": 0,\n  \"result\": {\n    \"uuid\": \"019b2265-34d8-7001-a230-8f97de90d481\",\n    \"status\": \"inactive\",\n    \"message\": \"Static wallet disabled successfully\"\n  }\n}\n```\n\n`enable` için `status` `\"active\"`'tir ve `message` `\"Static wallet enabled successfully\"` olarak okunur.\n\n## Cüzdan işlemleri\n\nBir statik cüzdan tarafından alınan tüm yatırımların listesini alın.\n\n`POST /v1/static-wallet/transactions`\n\n### İstek parametreleri\n\n| Alan | Tip | Gerekli | Açıklama |\n|------|-----|---------|----------|\n| `uuid` | string | evet | Statik cüzdan UUID'si |\n| `date_from` | date | hayır | Başlangıç tarihi (YYYY-MM-DD) |\n| `date_to` | date | hayır | Bitiş tarihi (YYYY-MM-DD) |\n| `page` | int | hayır | Sayfa numarası (varsayılan: 1) |\n| `per_page` | int | hayır | Sayfa başına öğe (varsayılan: 15, en fazla: 5000) |\n\n### Yanıt örneği\n\n```json\n{\n  \"state\": 0,\n  \"result\": {\n    \"items\": [\n      {\n        \"uuid\": \"abc123-def456-...\",\n        \"order_id\": \"USER-123\",\n        \"description\": \"#client1\",\n        \"amount\": \"100.00\",\n        \"currency\": \"USDT\",\n        \"payment_status\": \"paid\",\n        \"txid\": \"0xabc123def456...\",\n        \"fee_amount\": \"3.00\",\n        \"net_amount\": \"97.00\",\n        \"created_at\": \"2026-01-20T15:30:00Z\"\n      }\n    ],\n    \"paginate\": {\n      \"count\": 1,\n      \"hasPages\": true,\n      \"perPage\": 15,\n      \"page\": 1\n    }\n  }\n}\n```\n\n- `fee_amount` — bu yatırımdan düşülen platform ücreti, `currency` cinsinden.\n- `net_amount` — ücret düşüldükten sonra merchant bakiyesine yansıtılan tutar.\n\n## Statik cüzdan webhook'ları\n\nBir statik cüzdana ödeme alındığında, sistem `url_callback` adresine bir webhook gönderir.\n\n> **WARNING:** Statik cüzdanlar için webhook formatı, normal ödeme webhook'larından farklıdır. Özellikle, statik cüzdan webhook'ları alacaklandırma için kullanmanız gereken bir `merchant_amount` alanı içerir.\n\n### Webhook payload'u\n\n```json\n{\n  \"uuid\": \"a28b293f-5c76-4053-8062-ae9ca4ab784b\",\n  \"order_id\": \"USER-7666308594\",\n  \"amount\": \"10.00000000\",\n  \"currency\": \"USDT\",\n  \"amount_usd\": \"10.00000000\",\n  \"exchange_rate\": \"1.00000000\",\n  \"payer_currency\": \"USDT\",\n  \"payer_amount\": \"10.00000000\",\n  \"network\": \"TRX-TRC20\",\n  \"address\": \"TMU9Tgpchvgbywkbj5SdC8KJS73t5m3M7G\",\n  \"payment_status\": \"paid\",\n  \"txid\": \"8369ede26a0da05b1bae154b4bb4072eb2453db30ba86b21831902670929454f\",\n  \"tx_explorer_url\": \"https://tronscan.org/#/transaction/8369ede26a0da05b1bae154b4bb4072eb2453db30ba86b21831902670929454f\",\n  \"payment_amount\": \"10.00000000\",\n  \"merchant_amount\": \"9.920000000000000000\",\n  \"created_at\": \"2026-05-09T16:13:04+03:00\",\n  \"confirmations\": {\n    \"current\": 20,\n    \"required\": 20\n  },\n  \"sign\": \"dd958d1405febce670a9a196e9141784b9f2a5f39cd6d1832d6f3f68d0de1e10\"\n}\n```\n\n> **INFO:** Statik cüzdan webhook'ları `url` veya `expires_at` **içermez** (çünkü adres kalıcıdır, bir oturum değil). `exchange_rate` ve `created_at` **içerir**.\n> \n> Webhook’lar `description` içermez.\n\n### Alan referansı\n\n| Alan | Tip | Açıklama |\n|------|-----|----------|\n| `uuid` | string | Bu yatırım için işlem (fatura) UUID'si |\n| `order_id` | string | Statik cüzdanınızın `order_id`'si |\n| `amount` | decimal (8 dp) | Alınan kripto tutarı |\n| `currency` | string | Alınan kripto (cüzdanın `currency`'si ile eşleşir) |\n| `amount_usd` | decimal (8 dp) | Alındığı andaki USD değeri |\n| `exchange_rate` | decimal | Kullanılan kripto / USD kuru |\n| `payer_currency` | string | Statik cüzdanlarda `currency` ile aynı |\n| `payer_amount` | decimal (8 dp) | Statik cüzdanlarda `amount` ile aynı |\n| `network` | string | Blockchain ağı |\n| `address` | string | Statik cüzdan adresi |\n| `payment_status` | string | Mevcut depozito durumu; genellikle `paid`, ancak AML kontrol? otomatik kredilenmemesi gereken `aml_lock` ?retebilir |\n| `txid` | string | Blockchain işlem hash'i |\n| `tx_explorer_url` | string \\| null | Blockchain gezginindeki işlem URL'si. `txid` yoksa veya transfer dahili P2P ise `null` olur. |\n| `payment_amount` | decimal (8 dp) | `amount` ile aynı |\n| `merchant_amount` | decimal (18 dp) | **Ücret düşümünden sonraki tutar** — alacaklandırma için bunu kullanın |\n| `confirmations` | object (optional) | Onay ilerlemesi: `current` gözlemlenen, `required` gereken sayıdır. Mevcut değilse alan yanıttan çıkarılır. |\n| `created_at` | string (ISO 8601) | Yatırımın alındığı zaman |\n| `sign` | string (hex) | Payload'un HMAC-SHA256 imzası |\n\n## En iyi uygulamalar\n\n- **Benzersiz `order_id`** — Her kullanıcı veya sipariş için benzersiz bir `order_id` kullanın\n- **Idempotency** — Yinelenen alacaklandırmaları önlemek için işlemden önce `txid`'yi kontrol edin\n- **İmzaları doğrulayın** — Fonları alacaklandırmadan önce HER ZAMAN `sign` imzasını doğrulayın\n- **`merchant_amount` kullanın** — Kullanıcıları `payment_amount`'a değil, `merchant_amount`'a göre alacaklandırın\n\n## Yaşam döngüsü ve idempotency\n\nBir static wallet yeniden kullanılabilir bir depozit kimliğidir, invoice değil. Beklenen bir miktarı ve son kullanma tarihi yok. Bir adres, ömrü boyunca herhangi sayıda mevduat işlemi gerçekleştirebilir.\n\nAynı merchant projesi için oluşturulma idempotent olarak kullanılır: `order_id`, `currency` ve `network`: mevcut cüzdan geri döner. O tuple'ı sabit tutun ve geri dönen cüzdanı `uuid`'da tutun; Aynı müşteri depozito ekranını her açtığında yeni bir `order_id` kullanmayın.\n\nYatırma idempotency cüzdandan idempotency]'dan farklıdır:\n\n- `order_id` yeniden kullanılabilir cüzdan/müşteri eşlemesini belirler;\n- cüzdan `uuid` kalıcı cüzdan kaydını tanımlar;\n- webhook `uuid` tespit edilen bir depozito işlemini tespit eder;\n- `txid` zincir içi transferi tanımlar ve kredi için birincil deduplication anahtarıdır.\n\nİşlenen zincir/ağ/txid kimliği için veritabanı benzersizliği kısıtlaması kullanın ve müşterinin iç bakiyesini krediye alan aynı işlemde talep edin.\n\n## Semantik etkinleştir ve devre dışı bırak\n\nBir cüzdanı devre dışı bırakmak, uygulamanın onu aktif bir depozito hedefi olarak işlemesini engeller; Adresi veya geçmişini silmez ve bir kullanıcı tarafından zaten gönderilen blok zinciri transferini durduramaz.\n\n> **DANGER:** Kullanıcılara, aktif olmayan bir adrese gönderilen paraların otomatik olarak geri döndüğünü asla söylemeyin. Blokzincir transferleri geri döndürülemezdir. Adresi arayüzünden kaldırdıktan sonra devre dışı bırakın ve geç depozitolar için operasyonel bir kurtarma prosedürünü koruyun.\n\nYeniden etkinleştirmek aynı cüzdan kimliğini ve adresini korur. Sadece etiketi değiştirmek için bir yedek oluşturma; Etiketler settlement tanımlayıcı değildir.\n\n## Static wallet Uç durumlar\n\n| Durum | Doğru yol tutuşu |\n|-----------|------------------|\n| Tekrarlayıcı oluşturma talebi | Geri dönen mevcut cüzdanı kabul edin ve yeni bir adres beklemek yerine kalıcı tuple'ını doğrulayın. |\n| Bir adrese birden fazla depozito | Her işlem için ayrı bir yerel depozito satırı oluşturun `uuid`/`txid`; Cüzdanın kendisini asla \"ödenmiş\" olarak işaretleme. |\n| Kopya webhook | Zaten işlenmiş txid bulununca HTTP 200 döndür; tekrar kredi yapma. |\n| Onay gecikmesi veya zincir yeniden gözden geçirme | idempotent işlemlerine devam et ve `/v1/static-wallet/transactions` üzerinden mutabakat yap. |\n| auto-convert minimumunun altında para yatırma | Tamamlanmış `convert` bloğu olmadan kaynak döviz kredisi bekle. |\n| Auto-convert başarılı | Kaynak ödeme değerlerini ve hedef `convert` sonucunu ayrı ayrı sakla. |\n| Yanlış token veya yanlış ağ | Kredi uydurma. Kanıtı kaydet ve destek/geri kazanım ekibine bildir çünkü geri kazanılabilirlik zincire özgüdür. |\n| Memo/etiket tabanlı zincir | Platform tarafından döndürülen her hedef alanı göster ve doğrula; bir adres tek başına yeterli olmayabilir, memo gerekli olduğunda. |\n| AML kilidi | Yetkili durum uyumluluk süreciyle serbest bırakılana kadar son kullanıcıya kredi verme. |\n| Adres gösterildikten sonra cüzdan devre dışı | UI'dan hemen kaldır, ancak geç transferler için operasyonel uyarıları izlemeye devam et. |\n\n## Reconciliation modeli\n\n`/v1/static-wallet/transactions` üzerinden sayfa sayfa geçen, txid ile yatırmaları güncelleyen ve bunların `merchant_amount`, durumu ve isteğe bağlı dönüşüm sonucunu iç defterinle karşılaştıran periyodik bir iş çalıştır. Webhook teslimi reconciliation'yi hızlı yapmalı, ama reconciliation tamamlayıcı olmalı."
+  },
+  {
+    "slug": "converts",
+    "locale": "tr",
+    "title": "Convert API",
+    "description": "Kripto para birimleri arasında doğrudan mağaza bakiyenizden dönüşüm yapın — anlık fiyat teklifi alın ve piyasa fiyatından işlemi gerçekleştirin.",
+    "headings": [
+      {
+        "level": 2,
+        "text": "Dönüşüm fiyatı alma",
+        "slug": "get-conversion-price"
+      },
+      {
+        "level": 3,
+        "text": "İstek parametreleri",
+        "slug": "request-parameters"
+      },
+      {
+        "level": 4,
+        "text": "Yanıt alanları",
+        "slug": "response-fields"
+      },
+      {
+        "level": 2,
+        "text": "Dönüşümü gerçekleştirme",
+        "slug": "execute-convert"
+      },
+      {
+        "level": 3,
+        "text": "İstek parametreleri",
+        "slug": "request-parameters-1"
+      },
+      {
+        "level": 4,
+        "text": "Yanıt alanları",
+        "slug": "response-fields-1"
+      },
+      {
+        "level": 4,
+        "text": "Dönüşüm durumları",
+        "slug": "convert-statuses"
+      },
+      {
+        "level": 2,
+        "text": "Hatalar",
+        "slug": "errors"
+      },
+      {
+        "level": 2,
+        "text": "Gelen ödemelerin otomatik dönüştürülmesi",
+        "slug": "automatic-conversion-of-incoming-payments"
+      },
+      {
+        "level": 3,
+        "text": "Auto-convert hatası ve fallback",
+        "slug": "auto-convert-failure-and-fallback"
+      },
+      {
+        "level": 3,
+        "text": "Auto-convert kabul testleri",
+        "slug": "auto-convert-acceptance-tests"
+      },
+      {
+        "level": 2,
+        "text": "Manuel dönüştürme uç durumları",
+        "slug": "manual-conversion-edge-cases"
+      }
+    ],
+    "markdown": "Convert API, mağaza bakiyenizde tuttuğunuz para birimleri arasında güncel piyasa fiyatından dönüşüm yapmanızı sağlar — mağaza panelindeki **Swap** sekmesini çalıştıran aynı motor, artık backend'inizden çağrılabilir.\n\n> **WARNING:** Convert uç noktaları, [Payment API](/api/payments) istekleri için kullandığınız aynı **normal API anahtarınızla** imzalanır — Payout API anahtarıyla **değil**. Bir dönüşümü gerçekleştirmek, mağaza bakiyenizi anında borçlandırır ve alacaklandırır; bu nedenle bu anahtarı para hareket ettiren herhangi bir kimlik bilgisi gibi dikkatle ele alın.\n\n## Dönüşüm fiyatı alma\n\nGüncel piyasa fiyatından bir dönüşüm için gösterge niteliğinde bir teklif döndürür — geçerli kur ve ortaya çıkan tutarlar. Hiçbir şey borçlandırılmaz veya rezerve edilmez; işlemi gerçekleştirmeden önce istediğiniz kadar çağırabilirsiniz.\n\n`POST /v1/convert/price`\n\n### İstek parametreleri\n\n| Alan | Tür | Zorunlu | Açıklama | Değer |\n|------|-----|---------|----------|-------|\n| `from_currency` | string | evet | Kaynak para birimi | `BTC`, `ETH`, `USDT`, `USDC`, `TRX`, `BNB`, `GRAM`, `SOL`, `POL`, `LTC`, `DASH`, `DOGE`, `ZEC`, `XRP`, `XMR` |\n| `to_currency` | string | evet | Hedef para birimi. `from_currency`'den farklı olmalıdır | `USDT`, `USDC`, `BTC`, `ETH`, `TRX`, `BNB`, `GRAM`, `SOL`, `POL`, `LTC`, `DASH`, `DOGE`, `ZEC`, `XRP`, `XMR` |\n| `amount` | decimal | evet | Dönüştürülecek tutar, `0`'dan büyük |  |\n| `amount_type` | string | evet | `amount` hangi tarafı ifade ediyor | `from`, `to` |\n\n> **INFO:** `amount_type=from`, tam olarak `amount` kadar `from_currency` harcar. `amount_type=to`, tam olarak `amount` kadar `to_currency` alır.\n\n**🟢 200 OK** · `application/json`\n\n```json\n{\n  \"state\": 0,\n  \"result\": {\n    \"success\": true,\n    \"from_currency\": \"BTC\",\n    \"to_currency\": \"USDT\",\n    \"amount_type\": \"from\",\n    \"from_amount\": \"0.01000000\",\n    \"to_amount\": \"947.86690000\",\n    \"effective_rate\": \"94786.69000000\",\n    \"from_amount_usd\": \"947.87\",\n    \"to_amount_usd\": \"947.87\"\n  }\n}\n```\n\n#### Yanıt alanları\n\n| Alan | Tür | Açıklama |\n|------|-----|----------|\n| `success` | boolean | Teklifin başarıyla hesaplanıp hesaplanmadığı |\n| `from_currency` | string | Kaynak para birimi |\n| `to_currency` | string | Hedef para birimi |\n| `amount_type` | string | İstekteki `amount_type` değerini yansıtır |\n| `from_amount` | string | `from_currency` cinsinden borçlandırılacak tutar |\n| `to_amount` | string | `to_currency` cinsinden alacaklandırılacak tutar |\n| `effective_rate` | string | Bu teklife uygulanan kur — `from_currency`'nin 1 biriminin `to_currency` karşılığı (platform fiyatlandırmasını zaten içerir) |\n| `from_amount_usd` | string \\| null | `from_amount`'ın USD karşılığı |\n| `to_amount_usd` | string \\| null | `to_amount`'ın USD karşılığı |\n\n- Bu teklif **yalnızca gösterge niteliğindedir** — fiyat teklifi ile işlem çağrısı arasında piyasa fiyatı değişebilir.\n- Bu çağrı hiçbir bakiyeyi borçlandırmaz veya rezerve etmez.\n\n> Use your project UUID and the endpoint-appropriate API key from the merchant dashboard.\n\n#### Interactive request: `POST /v1/convert/price`\n  - `from_currency` (enum, required): BTC,ETH,USDT,USDC,TRX,BNB,GRAM,SOL,POL,LTC,DASH,DOGE,ZEC,XRP,XMR\n  - `to_currency` (enum, required): USDT,USDC,BTC,ETH,TRX,BNB,GRAM,SOL,POL,LTC,DASH,DOGE,ZEC,XRP,XMR\n  - `amount` (decimal, required)\n  - `amount_type` (enum, required): from,to\n\n## Dönüşümü gerçekleştirme\n\nGüncel piyasa fiyatından bir dönüşümü gerçekleştirir ve mağaza bakiyenizi günceller. Ayrı bir \"fiyatı onayla\" adımı yoktur — dönüştürmek istediğiniz tutarla doğrudan bu uç noktayı çağırın.\n\n`POST /v1/convert`\n\n> **INFO:** **İdempotans.** İlk çağrıdan sonraki yaklaşık bir dakika içinde tam olarak aynı isteği (aynı `from_currency`, `to_currency`, `amount`, `amount_type`) tekrarlamak, ikinci bir dönüşüm oluşturmak yerine mevcut olanı döndürür. Bu süre geçtikten sonra aynı istek yeni bir dönüşüm olarak değerlendirilir — bir zaman aşımında önceki sonucu kontrol etmeden körlemesine tekrar denemeyin.\n\n> **WARNING:** Bu uç nokta, her çağıran için **dakikada 10 istek** ile sınırlıdır — genel API hız sınırından daha sıkı, çünkü her çağrı gerçek bakiyeyi hareket ettirir.\n\n### İstek parametreleri\n\n| Alan | Tür | Zorunlu | Açıklama | Değer |\n|------|-----|---------|----------|-------|\n| `from_currency` | string | evet | Kaynak para birimi | `BTC`, `ETH`, `USDT`, `USDC`, `TRX`, `BNB`, `GRAM`, `SOL`, `POL`, `LTC`, `DASH`, `DOGE`, `ZEC`, `XRP`, `XMR` |\n| `to_currency` | string | evet | Hedef para birimi. `from_currency`'den farklı olmalıdır | `USDT`, `USDC`, `BTC`, `ETH`, `TRX`, `BNB`, `GRAM`, `SOL`, `POL`, `LTC`, `DASH`, `DOGE`, `ZEC`, `XRP`, `XMR` |\n| `amount` | decimal | evet | Dönüştürülecek tutar, `0`'dan büyük |  |\n| `amount_type` | string | evet | `amount` hangi tarafı ifade ediyor | `from`, `to` |\n\n**🟢 200 OK** · `application/json`\n\n```json\n{\n  \"state\": 0,\n  \"result\": {\n    \"id\": 12345,\n    \"type\": \"manual\",\n    \"status\": \"completed\",\n    \"from_currency\": \"BTC\",\n    \"to_currency\": \"USDT\",\n    \"from_amount\": \"0.01000000\",\n    \"requested_from_amount\": \"0.01000000\",\n    \"refund_amount\": null,\n    \"to_amount\": \"947.86690000\",\n    \"exchange_rate\": \"94786.69000000\",\n    \"fee_amount\": \"0.00000000\",\n    \"from_amount_usd\": \"947.87\",\n    \"to_amount_usd\": \"947.87\",\n    \"processed_at\": \"2026-01-20T15:30:24Z\",\n    \"created_at\": \"2026-01-20T15:30:22Z\"\n  }\n}\n```\n\n#### Yanıt alanları\n\n| Alan | Tür | Açıklama |\n|------|-----|----------|\n| `id` | int | Sistem tarafından atanan dönüşüm sipariş kimliği |\n| `type` | string | Bu API için her zaman `manual` |\n| `status` | string | Güncel durum (aşağıdaki «Dönüşüm durumları»na bakın) |\n| `from_currency` | string | Kaynak para birimi |\n| `to_currency` | string | Hedef para birimi |\n| `from_amount` | string | `from_currency` cinsinden borçlandırılan tutar |\n| `requested_from_amount` | string \\| null | `amount_type = from` olduğunda başlangıçta talep ettiğiniz kaynak tutar. `amount_type = to` olduğunda `null` |\n| `refund_amount` | string \\| null | Kısmi gerçekleşme sonrası size iade edilen ön borçlandırma tutarının bir kısmı. Sipariş tamamen gerçekleştiyse `null` |\n| `to_amount` | string | `to_currency` cinsinden alacaklandırılan tutar |\n| `exchange_rate` | string | Bu dönüşüme fiilen uygulanan kur — `from_currency`'nin 1 biriminin `to_currency` karşılığı (platform fiyatlandırmasını zaten içerir) |\n| `fee_amount` | string | Bu dönüşümden alınan platform ücreti; işlem yönüne bağlı olarak `from_currency` veya `to_currency` cinsindendir. Zaten `exchange_rate`'e yansıtılmıştır — şeffaflık için gösterilir |\n| `from_amount_usd` | string \\| null | `from_amount`'ın USD karşılığı |\n| `to_amount_usd` | string \\| null | `to_amount`'ın USD karşılığı |\n| `processed_at` | string (ISO 8601) \\| null | Dönüşümün ne zaman tamamlandığı. İşlem sürerken `null` |\n| `created_at` | string (ISO 8601) | Dönüşüm siparişinin oluşturulduğu zaman |\n\n#### Dönüşüm durumları\n\n| Durum | Açıklama |\n|-------|----------|\n| `pending` | Oluşturuldu, henüz piyasaya gönderilmedi |\n| `processing` | Bakiye kilitlendi, sipariş piyasaya yerleştirildi |\n| `completed` | Tamamen gerçekleşti — `to_amount` bakiyenize alacaklandırıldı |\n| `failed` | Gerçekleştirilemedi — önceden borçlandırılan tutar otomatik olarak iade edildi |\n| `partially_completed` | Yalnızca doğrudan piyasası olmayan (bir ara para birimi üzerinden yönlendirilen) para birimi çiftleri için: ilk adım tamamlandı ancak ikincisi başarısız oldu. `to_currency` yerine ara para birimi alacaklandırılır — orijinal hedefinize ulaşmak için oradan tekrar dönüştürün |\n\n#### Interactive request: `POST /v1/convert`\n  - `from_currency` (enum, required): BTC,ETH,USDT,USDC,TRX,BNB,GRAM,SOL,POL,LTC,DASH,DOGE,ZEC,XRP,XMR\n  - `to_currency` (enum, required): USDT,USDC,BTC,ETH,TRX,BNB,GRAM,SOL,POL,LTC,DASH,DOGE,ZEC,XRP,XMR\n  - `amount` (decimal, required)\n  - `amount_type` (enum, required): from,to\n\n## Hatalar\n\nBaşarısızlık durumunda yanıt `state: 1` ve bir `error_code` içerir —  `/v1/convert/price` ve `/v1/convert` için ortak:\n\n**🔴 422 / 400** · `application/json`\n\n```json\n{\n  \"state\": 1,\n  \"error_code\": \"amount_too_small\",\n  \"errors\": {\n    \"amount\": \"Amount is too small for this conversion. Please increase the amount and try again.\"\n  }\n}\n```\n\n| `error_code` | HTTP durumu | Açıklama |\n|--------------|-------------|----------|\n| `validation_failed` | 422 | Geçersiz veya eksik parametreler ya da bir iş kuralı nedeniyle reddedilme (örn. yetersiz bakiye) — ayrıntılar için `errors` alanına bakın |\n| `amount_too_small` | 422 | `amount`, bu para birimi çifti için minimum işlem yapılabilir büyüklüğün altında |\n| `convert_unavailable` | 400 | Dönüşüm şu anda gerçekleştirilemedi (piyasa verisi kullanılamıyor veya iki para birimi arasında rota yok) — kısa süre sonra tekrar deneyin |\n| `internal_error` | 400 | İstek işlenirken beklenmeyen bir sunucu içi hata oluştu |\n\n## Gelen ödemelerin otomatik dönüştürülmesi\n\nAuto-convert gelen invoice ve statik cüzdan kredileri için bir proje ayarıdır. Bu, `/v1/payment` alanları ekleyerek değil, merchant kontrol panelinde yapılandırılır. Her kural bir veya daha fazla kaynak para birimi ve bir hedef para birimi seçer.\n\nDönüşüm tamamlandığında, ödeme bilgileri ve merchant webhooks şunları içerebilir:\n\n```json\n{\n  \"payment_amount\": \"0.14800000\",\n  \"merchant_amount\": \"0.146520000000000000\",\n  \"payer_currency\": \"XMR\",\n  \"convert\": {\n    \"to_currency\": \"USDT\",\n    \"rate\": \"323.21000000\",\n    \"amount\": \"47.262015740000000000\"\n  }\n}\n```\n\nTutar alanları bilerek ayrı tutulmuştur:\n\n- `payment_amount` — kaynak ödeme para biriminde zincirde tespit edilen;\n- `merchant_amount` — dönüşüm öncesinde merchant'ye ait net kaynak tutarı;\n- `convert.amount` — `convert.to_currency`'ye kredilenen tutar;\n- `convert.rate` — gerçekleştirilmiş dönüşüm kuru, yerel olarak tekrar hesaplamanız gereken bir fiyat değildir.\n\n> **WARNING:** `convert`'nın yokluğu anlamlıdır: dönüşüm tamamlanmamış olabilir, o kaynak için yapılandırılmamış olabilir veya kaynak para birimi kredisine geri dönmüş olabilir. Hedef tutarı `/exchange-rates` veya kamu piyasası fiyatından uydurmayın.\n\n### Auto-convert hatası ve fallback\n\nDönüşüm, blok zinciri ödemesinin alınmasından sonradır. Piyasa uygunluğu, minimum sipariş boyutları, hassasiyet sınırları, değişim zaman aşımları ve yetersiz uygulanabilir likidite dönüşümü geciktirebilir veya engelleyebilir.\n\n- Küresel/proje minimumunun altındaki mevduatlar dönüşüm hattını atlayarak kaynak para biriminde kredilenir.\n- Geçici hatalar eşzamanlı olarak yeniden denenebilir.\n- Büyük veya ticarete uygun olmayan mevduatlar, retry politikası tükendiğinde kaynak para birimi kredisine geri dönebilir.\n- Bir ödeme, hedef para birimi dönüşümü gerçekleşmese bile geçerli olabilir.\n\nEntegrasyonunuz önce doğrulanmış ödemeyi saklamalı ve ardından ödeme bilgileri, isteğe bağlı `convert` bloğu ve merchant bakiyelerinden gerçek kredilenen para birimini uzlaştırmalıdır. Kendi analiz veya bildirim sistemlerinizi beklerken ödemenin webhook kabulünü engellemeyin.\n\n### Auto-convert kabul testleri\n\nEn azından test edin: başarılı doğrudan dönüştürme, köprü/çok adımlı dönüştürme, minimumun altındaki dust, geçici retry, fallback kaynağa çevrim, eksik ödeme, fazla ödeme, yinelenen webhook, eksik `convert` ve belirsiz bir timeout sonrası reconciliation.\n\n## Manuel dönüştürme uç durumları\n\n- `/v1/convert/price` bir göstergelik önizlemedir; piyasa hareketi uygulama sonucunu değiştirebilir.\n- `amount_type: from` kaynak taraf talebini düzeltir, `amount_type: to` ise hedef taraf tutarını talep eder. Onay kullanıcı arayüzünü sunarken anlamını değiştirmeyin.\n- Doğrudan piyasası olmayan bir çift, ara bir para birimi üzerinden yönlendirilebilir. Sadece bir adım tamamlanırsa, `partially_completed` ara krediyi raporlar.\n- Eğer bir yürütme çağrısı zaman aşımına uğrarsa, yeniden denemeden önce uzlaştırma yapın. Bir piyasa emri, HTTP yanıtı kaybolsa bile gerçekleştirilebilir.\n- `failed`’yi, yerel telafi bakiyesi girişi uygulama izni olarak değil, uzlaştırılacak bir durum olarak ele alın; platform borç/iade muhasebesine sahiptir."
+  },
+  {
+    "slug": "directions",
+    "locale": "tr",
+    "title": "Directions",
+    "description": "Retrieve the list of available deposit and withdrawal directions with their current statuses and fees.",
+    "headings": [
+      {
+        "level": 2,
+        "text": "List directions",
+        "slug": "list-directions"
+      },
+      {
+        "level": 3,
+        "text": "Request example",
+        "slug": "request-example"
+      },
+      {
+        "level": 3,
+        "text": "Response example",
+        "slug": "response-example"
+      },
+      {
+        "level": 3,
+        "text": "Response fields",
+        "slug": "response-fields"
+      },
+      {
+        "level": 3,
+        "text": "Direction statuses",
+        "slug": "direction-statuses"
+      },
+      {
+        "level": 3,
+        "text": "Withdrawal fee types",
+        "slug": "withdrawal-fee-types"
+      }
+    ],
+    "markdown": "The endpoint returns all supported currency + network pairs with their current statuses, limits, and estimated withdrawal fees. Use it to dynamically build a currency selector UI and show users the withdrawal cost upfront.\n\n## List directions\n\n`GET /v1/directions`\n\nNo authentication is required beyond the standard project signature. For a GET request, sign an empty body:\n`hash_hmac('sha256', base64_encode(''), $apiKey)`\n\n> **INFO:** Sign the request with an empty body:\n> `hash_hmac('sha256', base64_encode(''), $apiKey)`\n\n### Request example\n\n```bash\ncurl -X GET https://api.2328.io/api/v1/directions \\\n  -H \"project: YOUR_PROJECT_UUID\" \\\n  -H \"sign: YOUR_HMAC_SIGNATURE\"\n```\n\n### Response example\n\n```json\n{\n  \"state\": 0,\n  \"result\": [\n    {\n      \"network\": \"Tron\",\n      \"currency\": \"USDT\",\n      \"deposit_status\": \"active\",\n      \"withdrawal_status\": \"active\",\n      \"min_deposit\": \"1.000000000000000000\",\n      \"max_deposit\": \"50000.000000000000000000\",\n      \"min_withdrawal\": \"5.000000000000000000\",\n      \"max_withdrawal\": \"50000.000000000000000000\",\n      \"deposit_fee_percent\": \"1.00\",\n      \"withdrawal_fee\": \"2.500000000000000000\",\n      \"withdrawal_fee_type\": \"fixed\"\n    },\n    {\n      \"network\": \"Bitcoin\",\n      \"currency\": \"BTC\",\n      \"deposit_status\": \"inactive\",\n      \"withdrawal_status\": \"active\",\n      \"min_deposit\": \"0.000100000000000000\",\n      \"max_deposit\": \"2.000000000000000000\",\n      \"min_withdrawal\": \"0.000100000000000000\",\n      \"max_withdrawal\": \"2.000000000000000000\",\n      \"deposit_fee_percent\": \"1.00\",\n      \"withdrawal_fee\": null,\n      \"withdrawal_fee_type\": \"estimated\"\n    }\n  ]\n}\n```\n\n### Response fields\n\n| Field | Type | Description |\n|-------|------|-------------|\n| `network` | string | Network name (e.g. `Tron`, `Bitcoin`, `Ethereum`) |\n| `currency` | string | Currency code (e.g. `USDT`, `BTC`, `ETH`) |\n| `deposit_status` | string | Deposit availability status (see below) |\n| `withdrawal_status` | string | Withdrawal availability status (see below) |\n| `min_deposit` | string \\| null | Minimum deposit amount. `null` — no limit |\n| `max_deposit` | string \\| null | Maximum deposit amount. `null` — no limit |\n| `min_withdrawal` | string \\| null | Minimum withdrawal amount. `null` — no limit |\n| `max_withdrawal` | string \\| null | Maximum withdrawal amount. `null` — no limit |\n| `deposit_fee_percent` | string | Effective deposit fee percentage for the authorized project and this direction. For example, `1.00` means 1% |\n| `withdrawal_fee` | string \\| null | Estimated withdrawal fee in the direction's currency. `null` — not available yet |\n| `withdrawal_fee_type` | string | Fee type: `fixed`, `estimated`, or `unknown` (see below) |\n\n### Direction statuses\n\n| Status | Description |\n|--------|-------------|\n| `active` | Direction is fully operational |\n| `inactive` | Temporarily unavailable (maintenance) |\n| `disabled` | Not supported |\n\n> **WARNING:** If `deposit_status` or `withdrawal_status` is anything other than `active`, the corresponding operation will be rejected with a [`direction_disabled`](#direction-disabled-error) error. Use this endpoint to hide unavailable directions in your UI before the user attempts an operation.\n\n### Withdrawal fee types\n\n| Type | Description |\n|------|-------------|\n| `fixed` | Fixed fee amount in the `withdrawal_fee` field |\n| `estimated` | Estimated fee based on the current network fee. The final amount may differ slightly — use [`/v1/payout/calc`](/api/payouts#calculate-payout) for a precise quote |\n| `unknown` | No fee configured for this direction |"
+  },
+  {
+    "slug": "balance",
+    "locale": "tr",
+    "title": "Bakiye",
+    "description": "Para birimi başına bakiyeleriyle birlikte merchant hesaplarının listesini alın.",
+    "headings": [
+      {
+        "level": 2,
+        "text": "Bakiyeyi al",
+        "slug": "get-balance"
+      },
+      {
+        "level": 3,
+        "text": "Yanıt alanları",
+        "slug": "response-fields"
+      },
+      {
+        "level": 3,
+        "text": "Yanıt örneği",
+        "slug": "response-example"
+      }
+    ],
+    "markdown": "Balance endpoint'i, projedeki tüm merchant hesaplarını mevcut bakiyeleri, USD karşılıkları ve kilitlenmiş tutarlarla birlikte döner.\n\n## Bakiyeyi al\n\nMerchant hesaplarının listesini döner. İstek bir gövde almaz — imza boş bir string üzerinden hesaplanır.\n\n### Yanıt alanları\n\n`result` içindeki her hesap şunları içerir:\n\n| Alan | Tip | Açıklama |\n|------|-----|----------|\n| `uuid` | string | Hesap UUID |\n| `status` | string | Hesap durumu (`active`, `disabled`) |\n| `currency_code` | string | Hesap para birimi |\n| `balance` | decimal | Mevcut bakiye |\n| `balance_usd` | decimal | Mevcut bakiyenin USD karşılığı |\n| `locked_balance` | decimal | AML nedeniyle kilitlenmiş tutar |\n\n### Yanıt örneği\n\n```json\n{\n  \"state\": 0,\n  \"result\": [\n    {\n      \"uuid\": \"abc123-def456-...\",\n      \"status\": \"active\",\n      \"currency_code\": \"USDT\",\n      \"balance\": \"1250.50\",\n      \"balance_usd\": \"1250.50\",\n      \"locked_balance\": \"0.00\"\n    },\n    {\n      \"uuid\": \"def456-abc789-...\",\n      \"status\": \"active\",\n      \"currency_code\": \"BTC\",\n      \"balance\": \"0.01320000\",\n      \"balance_usd\": \"1251.20\",\n      \"locked_balance\": \"0.00000000\"\n    }\n  ]\n}\n```\n\n> Use your project UUID and the endpoint-appropriate API key from the merchant dashboard.\n\n#### Interactive request: `GET /v1/balance`"
+  },
+  {
+    "slug": "exchange-rates",
+    "locale": "tr",
+    "title": "Döviz Kurları",
+    "description": "Fiat ve kripto para birimleri arasındaki güncel döviz kurlarını almak için public endpoint.",
+    "headings": [
+      {
+        "level": 2,
+        "text": "Döviz kurlarını al",
+        "slug": "get-exchange-rates"
+      },
+      {
+        "level": 3,
+        "text": "Yanıt örneği",
+        "slug": "response-example"
+      },
+      {
+        "level": 3,
+        "text": "Sonuç nasıl okunur",
+        "slug": "how-to-read-the-result"
+      },
+      {
+        "level": 2,
+        "text": "PHP örneği",
+        "slug": "php-example"
+      },
+      {
+        "level": 2,
+        "text": "cURL örneği",
+        "slug": "curl-example"
+      },
+      {
+        "level": 2,
+        "text": "Crypto pair prices",
+        "slug": "crypto-pair-prices"
+      },
+      {
+        "level": 3,
+        "text": "Response example",
+        "slug": "prices-response-example"
+      },
+      {
+        "level": 3,
+        "text": "Response fields",
+        "slug": "prices-response-fields"
+      },
+      {
+        "level": 3,
+        "text": "cURL example",
+        "slug": "prices-curl-example"
+      }
+    ],
+    "markdown": "Döviz kurları endpoint'i, desteklenen tüm para birimleri arasında — hem fiat (USD, EUR, RUB vb.) hem de kripto (BTC, ETH, USDT vb.) — güncel döviz kurlarının bir matrisini döner.\n\n> **INFO:** Bu bir **public endpoint**'tir. Kimlik doğrulama gerektirmez ve `project` veya `sign` header'larına ihtiyaç duymaz.\n\n## Döviz kurlarını al\n\n`GET /v1/exchange-rates`\n\n### Yanıt örneği\n\n```json\n{\n  \"state\": 0,\n  \"result\": {\n    \"USD\": {\n      \"USD\": \"1.00000000\",\n      \"EUR\": \"0.86090000\",\n      \"RUB\": \"78.32190000\",\n      \"BTC\": \"0.00001055\",\n      \"USDT\": \"1.00000000\"\n    },\n    \"BTC\": {\n      \"USD\": \"94786.69000000\",\n      \"EUR\": \"81589.12000000\",\n      \"ETH\": \"29.02345678\",\n      \"USDT\": \"94786.69000000\"\n    }\n  }\n}\n```\n\n### Sonuç nasıl okunur\n\nYanıt iç içe bir nesnedir: `result[FROM][TO]`, 1 birim `FROM`'un `TO`'ya döviz kurudur.\n\n- `result[\"USD\"][\"RUB\"] = 78.32` → 1 USD = 78.32 RUB anlamına gelir\n- `result[\"BTC\"][\"USD\"] = 94786.69` → 1 BTC = $94,786.69 anlamına gelir\n\n## PHP örneği\n\n```php\n<?php\n$ch = curl_init('https://api.2328.io/api/v1/exchange-rates');\ncurl_setopt_array($ch, [ CURLOPT_RETURNTRANSFER => true ]);\n\n$response = json_decode(curl_exec($ch), true);\n\nif ($response['state'] === 0) {\n    $rates = $response['result'];\n    $rubAmount = bcmul(100, $rates['USD']['RUB'], 2);\n    echo \"100 USD = {$rubAmount} RUB\\n\";\n}\n```\n\n## cURL örneği\n\n```bash\ncurl https://api.2328.io/api/v1/exchange-rates\n```\n\n> **WARNING:** Kurlar sık güncellenir ancak ticaret için garanti edilmez. Slipajı en aza indirmek için ödeme veya çekim oluşturmadan hemen önce kurları yeniden alın.\n\n## Crypto pair prices\n\n`GET /v1/prices`\n\nPublic price feed for cryptocurrency pairs. No authentication required.\n\nReturns all supported pairs — direct coin→USDT pairs and synthetic cross-pairs via USDT (e.g. TRX→TON). Price already includes the platform markup.\n\n### Response example\n\n```json\n[\n  {\"from\": \"BTC\",  \"to\": \"USDT\", \"price\": \"105234.5\"},\n  {\"from\": \"ETH\",  \"to\": \"USDT\", \"price\": \"3812.08\"},\n  {\"from\": \"USDT\", \"to\": \"USDC\", \"price\": \"1.0012\"},\n  {\"from\": \"TRX\",  \"to\": \"TON\",  \"price\": \"0.000834\"}\n]\n```\n\n### Response fields\n\n| Field | Type | Description |\n|-------|------|-------------|\n| `from` | string | Source currency |\n| `to` | string | Target currency |\n| `price` | string | Rate: how many `to` units per 1 `from` unit |\n\n### cURL example\n\n```bash\ncurl https://api.2328.io/api/v1/prices\n```"
+  }
+]

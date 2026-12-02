@@ -1,0 +1,805 @@
+[
+  {
+    "slug": "general",
+    "locale": "ja",
+    "title": "概要",
+    "description": "2328.io と統合して暗号資産の決済処理および出金を行うための技術仕様。",
+    "headings": [
+      {
+        "level": 2,
+        "text": "はじめに",
+        "slug": "getting-started"
+      },
+      {
+        "level": 2,
+        "text": "ベース URL",
+        "slug": "base-url"
+      },
+      {
+        "level": 2,
+        "text": "できること",
+        "slug": "what-you-can-do"
+      },
+      {
+        "level": 2,
+        "text": "レート制限",
+        "slug": "rate-limits"
+      },
+      {
+        "level": 2,
+        "text": "正しい統合パターンを選択してください",
+        "slug": "choose-the-right-integration-pattern"
+      },
+      {
+        "level": 2,
+        "text": "統合不変条件",
+        "slug": "integration-invariants"
+      },
+      {
+        "level": 2,
+        "text": "保持が推奨されるデータ",
+        "slug": "recommended-data-to-persist"
+      },
+      {
+        "level": 2,
+        "text": "取引の説明",
+        "slug": "transaction-description"
+      }
+    ],
+    "markdown": "2328.io API ドキュメントへようこそ。本リファレンスでは、暗号資産の決済処理および出金をアプリケーションに統合する方法を説明します。\n\n## はじめに\n\n統合を始めるには：\n\n1. [2328.io](https://2328.io) でマーチャントアカウントとプロジェクトを作成します\n2. プロジェクト設定から **project UUID** と **API key** を取得します\n3. 出金機能を利用する場合は、別途 **Payout API key** を生成します\n4. [Authentication](/api/authentication) セクションを参照し、リクエストへの署名方法を確認します\n5. 最初の [Create Payment](/api/payments) 呼び出しを行います\n\n## ベース URL\n\nすべての本番 API リクエストは以下のベース URL を使用します：\n\n```\nhttps://api.2328.io/api\n```\n\n> **WARNING:** すべてのリクエストは **HTTPS** で行う必要があります。HTTPS を使用しないリクエストはブロックされます。\n\n## できること\n\n2328.io API を利用することで、以下が可能です：\n\n- **暗号資産による決済の受付** — 決済セッションを作成し、ホスト型のチェックアウトページまたは Telegram MiniApp に顧客をリダイレクトします\n- **資金の出金** — マーチャント残高から任意のブロックチェーンアドレスへプログラム的に出金します\n- **残高確認** — 通貨ごとのマーチャント残高、USD 換算、AML でロックされた金額を確認できます\n- **固定ウォレットの利用** — ユーザーや注文に紐付く永続的な入金アドレスを生成します\n- **為替レートの取得** — 法定通貨と暗号資産のリアルタイムレートを取得します\n- **Webhook の受信** — 支払いステータスが変化した際に即座に通知を受け取ります\n## レート制限\n\nAPI はプロジェクトごとに **1 秒あたり最大 10 リクエスト** を許可しています。制限を超えたリクエストは HTTP `429 Too Many Requests` レスポンスを受け取ります — バックオフして再試行してください。\n\n## 正しい統合パターンを選択してください\n\n| 要件 | 推奨パターン | 理由 |\n|-------------|---------------------|-----|\n| 顧客に支払い方法を選ばせる | ホスト型チェックアウト | 支払いを作成して`result.url`にリダイレクトします；2328.ioは現在利用可能な方向を提示します。 |\n| 顧客を自分のチェックアウト内に留める | 直接アドレス**H2H**請求書 | 支払いを作成するときに`to_currency`と`network`を送信します；返された`address`、`payer_amount`、および`qr`を表示します。 |\n| 正確に`25 USDT`または`0.001 BTC`を請求する | 暗号通貨建て請求書 | 暗号通貨を`currency`に入れ、正確な小数点以下の金額を`amount`に入れてください。 |\n| 各ユーザーに再利用可能な入金アドレスを提供する | 静的ウォレット | このアドレスは永久的で、複数の独立した入金を受け取ることができます。 |\n| 入金された資産を1つの残高通貨に正規化する | 自動変換 | ダッシュボードでプロジェクトルールを設定し、変換が完了したら`convert`の結果を使用します。 |\n| 既存のマーチャント残高を交換する | 手動変換 | `/v1/convert/price`でプレビューし、`/v1/convert`で実行します。 |\n| ブロックチェーンアドレスに資金を送金する | 支払い | 別のPayout APIキーを使用し、まず計算してから、支払いステータスを照合します。 |\n\n> **INFO:** ホスト型チェックアウトとH2Hは、同じPayment APIの二つの提示方法です。H2Hは弱いまたは署名されていない支払いを作成するわけではありません：バックエンドは引き続き請求書を作成し、2328.ioは引き続きアドレスとステータスを所有し、署名付きWebhookは決済において依然として権威を持ちます。\n\n## 統合不変条件\n\nこれらのルールはすべての本番統合に適用されます:\n\n- **バックエンド限定** — APIキーをブラウザ、モバイルアプリケーション、ログ、分析、サポートのスクリーンショットに含めないでください。\n- **10進文字列** — お金を文字列として送受信および保存します。暗号通貨や為替レートを二進浮動小数点算術で丸めてはいけません。\n- **不変の冪等性キー** — 最初のリクエスト前に`order_id`を生成し、リクエスト全体をそれと共に保持します。同じ`order_id`での再試行は、変更されたフィールドを適用するのではなく、元のオブジェクトを返すことができます。\n- **Webhook優先の決済** — リダイレクト、クライアントポーリング、ユーザー提供のトランザクションハッシュ、およびHTTPタイムアウトは支払いの証明にはなりません。\n- **検証、重複排除、その後に変更** — HMACを検証し、冪等性レコードを原子的に取得し、注文/残高を一度更新して、HTTP 200を迅速に返します。\n- **照合** — 支払い、静的ウォレット、支払い状況を定期的に確認し、ウェブフックの損失が恒久的な不一致を残さないようにする。\n- **動的な可用性** — `/v1/directions`で通貨/ネットワークペアを検証する。サポートされている資産でも、入金または出金の一方向が一時的に無効になる場合がある。\n- **明示的なステータスポリシー** — 製品を本番稼働させる前に、部分支払い、過払い、期限切れ、AMLロック、変換フォールバック、不明確な上流タイムアウトの処理方法を決定する。\n\n## 保持が推奨されるデータ\n\n支払いについては、最低でも `uuid`、`order_id`、元のリクエスト本文、`amount`、`currency`、`payer_currency`、`payer_amount`、`network`、`address`、`expires_at`、最新の `payment_status`、`txid`、`payment_amount`、`merchant_amount`、オプションの `convert` ブロック、および検証済みの生ウェブフックペイロードを保存してください。\n\n静的ウォレットについては、ウォレット `uuid`、アドレス、通貨、ネットワーク、顧客/アカウント参照、ステータス、コールバックURLを入金記録とは別に保持してください。それぞれの入金には、独自のトランザクション `uuid`、`txid`、ステータス、受領額、マーチャント金額、変換結果が必要です。\n\n## 取引の説明\n\n決済、静的ウォレット、出金の作成時に `description` は任意です。最大 500 文字の文字列または `null` を指定できます。先頭と末尾の空白は削除され、空文字列や空白のみの値は `null` になります。危険なマークアップ文字と制御文字は拒否されますが、タブと改行は使用できます。\n\n認証済み API の応答は保存された `description` または `null` を返します。静的ウォレットの説明は API と履歴で確認できますが、公開の静的ウォレットフォームには表示されません。 決済の説明は決済フォームで支払者に表示されます。\n\nWebhook に `description` は含まれません。\n\n`description` は冪等性キーではありません。同一プロジェクト内の決済と出金の再試行は `order_id` で照合され、静的ウォレットでは `currency` と `network` も照合されます。再試行では元の説明が変更されずに返されます。`order_id` のない出金は新しいリクエストを作成します。\n\n静的ウォレットへの入金は、認証済みの取引応答と加盟店の履歴でウォレットの説明を引き継ぎます。資金は共通残高に入るため、後の出金では `description: \"#client1\"` を再指定してください。`from_currency` を使う出金も同様です。このフィールドはウォレットの `label` やブロックチェーンの `memo` とは別です。\n\n履歴では取引行と詳細に説明が表示されます。`description` と `orderId` は大文字・小文字を区別しない部分一致検索を個別に行い、AND 条件で組み合わされます。CSV エクスポートは加盟店の Web セッションを使用し、`orderId`、`description`、`dateFrom`、`dateTo`、`category`、`project` を適用して、ページ分割に関係なく全該当行を出力します。UTF-8 CSV には説明列が含まれ、見出しとラベルは加盟店の言語に従います。\n\n```http\nGET /merchant/history/export?description=%23client1&dateFrom=2026-09-01&dateTo=2026-09-30&category=transactions&project=Main%20Store\n```"
+  },
+  {
+    "slug": "authentication",
+    "locale": "ja",
+    "title": "認証とリクエスト署名",
+    "description": "プロジェクト UUID と API キーを使用して、HMAC-SHA256 で API リクエストに署名します。",
+    "headings": [
+      {
+        "level": 2,
+        "text": "API キー",
+        "slug": "api-keys"
+      },
+      {
+        "level": 2,
+        "text": "必須ヘッダー",
+        "slug": "required-headers"
+      },
+      {
+        "level": 2,
+        "text": "署名の仕組み",
+        "slug": "how-the-signature-works"
+      },
+      {
+        "level": 2,
+        "text": "実装例",
+        "slug": "implementations"
+      },
+      {
+        "level": 3,
+        "text": "ボディなしリクエスト（GET）",
+        "slug": "bodyless-requests-get"
+      },
+      {
+        "level": 2,
+        "text": "完全なリクエスト例",
+        "slug": "full-request-example"
+      },
+      {
+        "level": 2,
+        "text": "Webhook 署名の検証",
+        "slug": "verifying-webhook-signatures"
+      }
+    ],
+    "markdown": "すべての API リクエスト（受信 Webhook を除く）には、プロジェクト UUID とリクエスト署名を含める必要があります。署名は、リクエストがあなたから送信されたものであり、途中で誰にも改ざんされていないことを証明します。\n\n## API キー\n\n2328.io は、同一の署名アルゴリズムを共有しつつ異なるエンドポイントに対応する **2 つのキー** を使用します：\n\n| Key | Used for |\n|-----|----------|\n| **API key** | 支払い、固定ウォレット、残高、為替レート、および支払い／固定ウォレット Webhook の検証 |\n| **Payout API key** | すべての `/v1/payout/*` エンドポイントおよび出金 Webhook の検証 |\n\n両方のキーは [2328.io](https://2328.io) のプロジェクト設定にあります。以下の例では便宜上「API key」と総称していますが、呼び出すエンドポイントに応じて適切なキーに置き換えてください。\n\n> **INFO:** **絶対に** 2 つのキーを混在させないでください。通常の API キーで出金リクエストに署名する（または出金キーで支払いリクエストに署名する）と署名エラーが返されます。\n\n## 必須ヘッダー\n\n| Header | Type | Required | Description |\n|--------|------|----------|-------------|\n| `Content-Type` | string | yes | 常に `application/json` |\n| `project` | string | yes | プロジェクト UUID |\n| `sign` | string | yes | API キーで計算したリクエストの HMAC-SHA256 署名 |\n| `User-Agent` | string | はい | あなたのアプリケーションを識別します（例: `MyShop/1.4 (+https://myshop.example)`）。`User-Agent` がないリクエストはブロックされる場合があります。 |\n\n## 署名の仕組み\n\n署名はリクエストボディのフィンガープリントだと考えてください。次の手順で生成します：\n\n1. ボディを JSON にシリアライズします（コンパクト — 余分な空白なし）。\n2. その JSON を Base64 でエンコードします。この手順により、入力が言語間で正規化されます — 純粋な ASCII になれば、どの言語でも HMAC に対して同じバイト列が生成されます。\n3. API キーで Base64 文字列の **HMAC-SHA256** を計算し、結果を小文字の 16 進数に変換します。\n\n**GET** やボディを持たないその他のリクエストタイプでは、JSON の代わりに空文字列に署名します。\n\n> **INFO:** 空文字列の署名は、ある API キーに対して定数になります。GET 呼び出しが多い場合はキャッシュできます。\n\n## 実装例\n\n#### php\n\n```php\n<?php\nfunction apiSign(array $data, string $apiKey): string {\n    $json = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);\n    $base64 = base64_encode($json);\n    return hash_hmac('sha256', $base64, $apiKey);\n}\n```\n\n#### js\n\n```js\nimport crypto from \"crypto\";\n\nexport function apiSign(data, apiKey) {\n  const json = JSON.stringify(data);\n  const base64 = Buffer.from(json).toString(\"base64\");\n  return crypto.createHmac(\"sha256\", apiKey).update(base64).digest(\"hex\");\n}\n```\n\n#### ts\n\n```ts\nimport { createHmac } from \"crypto\";\n\nexport function apiSign(data: object, apiKey: string): string {\n  const json = JSON.stringify(data);\n  const base64 = Buffer.from(json).toString(\"base64\");\n  return createHmac(\"sha256\", apiKey).update(base64).digest(\"hex\");\n}\n```\n\n#### python\n\n```python\nimport json\nimport hmac\nimport hashlib\nimport base64\n\ndef api_sign(data: dict, api_key: str) -> str:\n    # ensure_ascii=False keeps non-ASCII characters (Cyrillic, Chinese, …)\n    # as-is. Without it, Python escapes them to \\uXXXX and the signature\n    # diverges from PHP / Node / Go.\n    body = json.dumps(data, separators=(\",\", \":\"), ensure_ascii=False)\n    b64 = base64.b64encode(body.encode(\"utf-8\")).decode()\n    return hmac.new(api_key.encode(), b64.encode(), hashlib.sha256).hexdigest()\n```\n\n#### go\n\n```go\npackage sign\n\nimport (\n    \"bytes\"\n    \"crypto/hmac\"\n    \"crypto/sha256\"\n    \"encoding/base64\"\n    \"encoding/hex\"\n    \"encoding/json\"\n)\n\nfunc ApiSign(data any, apiKey string) (string, error) {\n    // json.Encoder with SetEscapeHTML(false) — without it, Go escapes <, >, &\n    // to \\u003c etc., which breaks compatibility with PHP / Node / Python.\n    var buf bytes.Buffer\n    enc := json.NewEncoder(&buf)\n    enc.SetEscapeHTML(false)\n    if err := enc.Encode(data); err != nil {\n        return \"\", err\n    }\n    // Encoder appends a trailing newline — drop it.\n    body := bytes.TrimRight(buf.Bytes(), \"\\n\")\n\n    b64 := base64.StdEncoding.EncodeToString(body)\n    h := hmac.New(sha256.New, []byte(apiKey))\n    h.Write([]byte(b64))\n    return hex.EncodeToString(h.Sum(nil)), nil\n}\n```\n\n### ボディなしリクエスト（GET）\n\nボディが空のリクエスト（例：`GET /v1/payout/status/{uuid}`）では、空文字列に署名します：\n\n#### curl\n\n```curl\nSIGN=$(printf '' | openssl dgst -sha256 -hmac \"$API_KEY\" -hex | awk '{print $NF}')\n```\n\n#### php\n\n```php\n$sign = hash_hmac('sha256', base64_encode(''), $apiKey);\n```\n\n#### js\n\n```js\nimport { createHmac } from \"crypto\";\n\nconst sign = createHmac(\"sha256\", apiKey)\n  .update(Buffer.from(\"\").toString(\"base64\"))\n  .digest(\"hex\");\n```\n\n#### ts\n\n```ts\nimport { createHmac } from \"crypto\";\n\nconst sign: string = createHmac(\"sha256\", apiKey)\n  .update(Buffer.from(\"\").toString(\"base64\"))\n  .digest(\"hex\");\n```\n\n#### python\n\n```python\nimport hmac\nimport hashlib\nimport base64\n\nsign = hmac.new(\n    api_key.encode(),\n    base64.b64encode(b\"\").decode().encode(),\n    hashlib.sha256,\n).hexdigest()\n```\n\n#### go\n\n```go\npackage sign\n\nimport (\n    \"crypto/hmac\"\n    \"crypto/sha256\"\n    \"encoding/base64\"\n    \"encoding/hex\"\n)\n\nfunc EmptyBodySign(apiKey string) string {\n    b64 := base64.StdEncoding.EncodeToString([]byte(\"\"))\n    h := hmac.New(sha256.New, []byte(apiKey))\n    h.Write([]byte(b64))\n    return hex.EncodeToString(h.Sum(nil))\n}\n```\n\n## 完全なリクエスト例\n\n#### curl\n\n```curl\ncurl -X POST https://api.2328.io/api/v1/payment \\\n  -H \"Content-Type: application/json\" \\\n  -H \"User-Agent: MyShop/1.0 (+https://myshop.example)\" \\\n  -H \"project: YOUR_PROJECT_UUID\" \\\n  -H \"sign: YOUR_HMAC_SIGNATURE\" \\\n  -d '{\"amount\":\"100.00\",\"currency\":\"USD\",\"order_id\":\"ORDER-123\",\"description\":\"#client1\"}'\n```\n\n#### php\n\n```php\n<?php\nfunction apiSign(string $body, string $apiKey): string {\n    return hash_hmac('sha256', base64_encode($body), $apiKey);\n}\n\n$project = 'YOUR_PROJECT_UUID';\n$apiKey  = 'YOUR_API_KEY';\n\n$data = [\n    'amount'   => '100.00',\n    'currency' => 'USD',\n    'order_id' => 'ORDER-123',\n    'description' => '#client1',\n];\n\n$body = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);\n$sign = apiSign($body, $apiKey);\n\n$ch = curl_init('https://api.2328.io/api/v1/payment');\ncurl_setopt_array($ch, [\n    CURLOPT_RETURNTRANSFER => true,\n    CURLOPT_POST => true,\n    CURLOPT_POSTFIELDS => $body,\n    CURLOPT_HTTPHEADER => [\n        'Content-Type: application/json',\n        'User-Agent: MyShop/1.0 (+https://myshop.example)',\n        \"project: $project\",\n        \"sign: $sign\",\n    ],\n]);\n\n$response = json_decode(curl_exec($ch), true);\n```\n\n#### js\n\n```js\nimport { createHmac } from \"crypto\";\n\nfunction apiSign(body, apiKey) {\n  const base64 = Buffer.from(body, \"utf8\").toString(\"base64\");\n  return createHmac(\"sha256\", apiKey).update(base64).digest(\"hex\");\n}\n\nconst data = {\n  amount: \"100.00\",\n  currency: \"USD\",\n  order_id: \"ORDER-123\",\n  description: \"#client1\",\n};\n\nconst body = JSON.stringify(data);\nconst sign = apiSign(body, process.env.API_KEY);\n\nconst res = await fetch(\"https://api.2328.io/api/v1/payment\", {\n  method: \"POST\",\n  headers: {\n    \"Content-Type\": \"application/json\",\n    \"User-Agent\": \"MyShop/1.0 (+https://myshop.example)\",\n    project: process.env.PROJECT_UUID,\n    sign,\n  },\n  body,\n});\n\nconst json = await res.json();\n```\n\n#### ts\n\n```ts\nimport { createHmac } from \"crypto\";\n\nfunction apiSign(body: string, apiKey: string): string {\n  const base64 = Buffer.from(body, \"utf8\").toString(\"base64\");\n  return createHmac(\"sha256\", apiKey).update(base64).digest(\"hex\");\n}\n\ntype CreatePaymentBody = {\n  amount: string;\n  currency: string;\n  order_id: string;\n  description?: string | null;\n};\n\ntype CreatePaymentResponse = { state: number; result: unknown };\n\nconst data: CreatePaymentBody = {\n  amount: \"100.00\",\n  currency: \"USD\",\n  order_id: \"ORDER-123\",\n  description: \"#client1\",\n};\n\nconst body = JSON.stringify(data);\nconst sign = apiSign(body, process.env.API_KEY!);\n\nconst res = await fetch(\"https://api.2328.io/api/v1/payment\", {\n  method: \"POST\",\n  headers: {\n    \"Content-Type\": \"application/json\",\n    \"User-Agent\": \"MyShop/1.0 (+https://myshop.example)\",\n    project: process.env.PROJECT_UUID!,\n    sign,\n  },\n  body,\n});\n\nconst json = (await res.json()) as CreatePaymentResponse;\n```\n\n#### python\n\n```python\nimport json\nimport hmac\nimport hashlib\nimport base64\nimport httpx\n\ndef api_sign(body: str, api_key: str) -> str:\n    b64 = base64.b64encode(body.encode(\"utf-8\")).decode()\n    return hmac.new(api_key.encode(), b64.encode(), hashlib.sha256).hexdigest()\n\ndata = {\n    \"amount\": \"100.00\",\n    \"currency\": \"USD\",\n    \"order_id\": \"ORDER-123\",\n    \"description\": \"#client1\",\n}\n\nbody = json.dumps(data, separators=(\",\", \":\"), ensure_ascii=False)\nsign = api_sign(body, API_KEY)\n\nr = httpx.post(\n    \"https://api.2328.io/api/v1/payment\",\n    headers={\n        \"Content-Type\": \"application/json\",\n        \"User-Agent\": \"MyShop/1.0 (+https://myshop.example)\",\n        \"project\": PROJECT_UUID,\n        \"sign\": sign,\n    },\n    content=body.encode(\"utf-8\"),\n)\nresponse = r.json()\n```\n\n#### go\n\n```go\npackage main\n\nimport (\n    \"bytes\"\n    \"crypto/hmac\"\n    \"crypto/sha256\"\n    \"encoding/base64\"\n    \"encoding/hex\"\n    \"encoding/json\"\n    \"net/http\"\n)\n\nfunc ApiSign(body []byte, apiKey string) string {\n    b64 := base64.StdEncoding.EncodeToString(body)\n    h := hmac.New(sha256.New, []byte(apiKey))\n    h.Write([]byte(b64))\n    return hex.EncodeToString(h.Sum(nil))\n}\n\nfunc marshalCanonical(v any) ([]byte, error) {\n    var buf bytes.Buffer\n    enc := json.NewEncoder(&buf)\n    enc.SetEscapeHTML(false)\n    if err := enc.Encode(v); err != nil {\n        return nil, err\n    }\n    return bytes.TrimRight(buf.Bytes(), \"\\n\"), nil\n}\n\nfunc main() {\n    data := struct {\n        Amount   string `json:\"amount\"`\n        Currency string `json:\"currency\"`\n        OrderID  string `json:\"order_id\"`\n        Description string `json:\"description\"`\n    }{\n        Amount:   \"100.00\",\n        Currency: \"USD\",\n        OrderID:  \"ORDER-123\",\n        Description: \"#client1\",\n    }\n\n    body, err := marshalCanonical(data)\n    if err != nil {\n        panic(err)\n    }\n    sign := ApiSign(body, apiKey)\n\n    req, _ := http.NewRequest(\"POST\",\n        \"https://api.2328.io/api/v1/payment\",\n        bytes.NewReader(body))\n    req.Header.Set(\"Content-Type\", \"application/json\")\n    req.Header.Set(\"User-Agent\", \"MyShop/1.0 (+https://myshop.example)\")\n    req.Header.Set(\"project\", projectUUID)\n    req.Header.Set(\"sign\", sign)\n\n    resp, err := http.DefaultClient.Do(req)\n    if err != nil {\n        panic(err)\n    }\n    defer resp.Body.Close()\n}\n```\n\n> **DANGER:** **API キーをクライアントサイドのコードに絶対に公開しないでください。** リクエストはバックエンドで署名してください。API キーが漏洩すると、誰でもマーチャントアカウントにフルアクセスできてしまいます。\n\n## Webhook 署名の検証\n\n2328.io から Webhook が送信される際、同じアルゴリズムが逆向きに実行されます：\n\n1. ペイロードから `sign` フィールドを取り出します。\n2. 残りのフィールドを JSON エンコードします（コンパクト、空白なし）。\n3. その文字列を Base64 エンコードします。\n4. 適切なキーで `HMAC-SHA256` を計算します。\n5. 受信した `sign` と **定数時間** の比較（`hash_equals`、`crypto.timingSafeEqual`、`hmac.compare_digest`、`subtle.ConstantTimeCompare`、`OpenSSL.fixed_length_secure_compare`）で比較します。\n\n署名キーは Webhook の発生元によって異なります：\n\n| Webhook | Key to verify with |\n|---------|---------------------|\n| 支払い／固定ウォレットの Webhook（`/v1/payment`、`/v1/static-wallet`） | **API key** |\n| 出金 Webhook（`/v1/payout`） | **Payout API key** |\n\n> **WARNING:** **検証でよくある落とし穴。** あなたの JSON エンコーダーは送信側と**完全に同じバイト列**を生成する必要があります — そうでないと Base64 が変わり、署名が一致しません。\n> \n> - **Go**: `json.NewEncoder` を使い、`SetEscapeHTML(false)` を設定してください。デフォルトの `json.Marshal` は `<`、`>`、`&` を `<` にエスケープし、署名を壊します。\n> - **Python**: `json.dumps` に `ensure_ascii=False` を渡してください。これがないと、非 ASCII（キリル文字、中国語など）が `\\uXXXX` にエスケープされます。\n> - **コンパクト JSON**: フィールド間に空白を入れないこと（Python では `separators=(\",\", \":\")`）。\n> - **フィールド順序**（Go）: 素の `map[string]any` は再エンコード時にキーをランダム化します。`json.RawMessage`、順序付き struct を使うか、生バイトから `sign` を取り除いてください。\n> \n> 検証が失敗し続ける場合は、ペイロードに対して自分で `apiSign` を実行してみてください — 受信した `sign` と同じ 16 進文字列を生成する必要があります。\n\n> **INFO:** **有効な署名はリプレイを防ぎません。** 署名は webhook が 2328.io から来たことを証明するだけで — 攻撃者が*キャプチャした* webhook を後から再送信するのを防ぐものではありません。資金を入金する前に、必ず `uuid`（静的ウォレットの場合は `txid`）で冪等性を確認してください。署名が欠落しているか不正な場合は HTTP `401` で拒否してください。\n\n完全なコード例は **[Webhook 通知](/api/webhooks#verifying-the-signature)** にあります。リトライ処理と冪等性のルールは [ベストプラクティス](/api/webhooks#best-practices) を参照してください。"
+  },
+  {
+    "slug": "references",
+    "locale": "ja",
+    "title": "リファレンス",
+    "description": "2328.io API 全体で使用されるネットワークコード、通貨とネットワークの対応表、および支払いステータス値。",
+    "headings": [
+      {
+        "level": 2,
+        "text": "ネットワークコード",
+        "slug": "network-codes"
+      },
+      {
+        "level": 2,
+        "text": "通貨とネットワークの対応",
+        "slug": "currency-network-mapping"
+      },
+      {
+        "level": 2,
+        "text": "支払いステータス",
+        "slug": "payment-statuses"
+      },
+      {
+        "level": 3,
+        "text": "ステータス処理ポリシー",
+        "slug": "status-handling-policy"
+      },
+      {
+        "level": 2,
+        "text": "出金ステータス",
+        "slug": "payout-statuses"
+      },
+      {
+        "level": 2,
+        "text": "出金エラータイプ",
+        "slug": "payout-error-types"
+      },
+      {
+        "level": 2,
+        "text": "確認の進捗",
+        "slug": "confirmation-progress"
+      }
+    ],
+    "markdown": "このページでは、API リクエストおよびレスポンス全体で使用されるすべてのリファレンス値を一覧表示します。\n\n## ネットワークコード\n\nこれらのコードは、`network` フィールドが存在するすべての場所で使用されます：\n\n| Code | Network |\n|------|---------|\n| `TRX-TRC20` | Tron TRC-20 |\n| `BSC-BEP20` | BNB Smart Chain |\n| `ETH-ERC20` | Ethereum (ERC-20) |\n| `BASE` | Base |\n| `AVAX-C` | Avalanche C-Chain |\n| `POL-MATIC` | Polygon (Matic) |\n| `TON` | TON |\n| `BTC` | Bitcoin |\n| `LTC` | Litecoin |\n| `DASH` | Dash |\n| `SOL` | Solana |\n| `DOGE` | Dogecoin |\n| `ZEC` | Zcash |\n| `XRP` | XRP Ledger |\n| `XMR` | Monero |\n\n## 通貨とネットワークの対応\n\n各通貨は一部のネットワークでのみ利用可能です。有効な組み合わせを選ぶには、この表を参照してください：\n\n| Currency | Allowed networks |\n|----------|-----------------|\n| `USDT` | TRX-TRC20, BSC-BEP20, ETH-ERC20, BASE, AVAX-C, POL-MATIC, TON, SOL |\n| `USDC` | BSC-BEP20, ETH-ERC20, BASE, AVAX-C, POL-MATIC, SOL |\n| `BTC` | BTC |\n| `ETH` | ETH-ERC20, BASE |\n| `BNB` | BSC-BEP20 |\n| `TRX` | TRX-TRC20 |\n| `LTC` | LTC |\n| `DASH` | DASH |\n| `GRAM` | TON |\n| `AVAX` | AVAX-C |\n| `POL` | POL-MATIC |\n| `SOL` | SOL |\n| `DOGE` | DOGE |\n| `ZEC` | ZEC |\n| `XRP` | XRP |\n| `XMR` | XMR |\n\n`GRAM` は TON ネイティブ通貨の標準的な資産コードです。支払い、静的ウォレット、および支払い作成 API は現在、従来の `TON` 入力を受け入れ、`GRAM` に正規化します。統合では、API が返す標準値を保存および取り扱う必要があります。Polygon ネイティブ資産は `POL` であり、そのネットワークコードは `POL-MATIC` です。`MATIC` をネットワークコードとして送信してはいけません。\n\n有効な方向は運用構成であり、このカタログとは独立して変更できます。選択肢を提示する前に `/v1/directions` をクエリしてください。この表を有効なコードマップとして扱い、現在すべてのペアが有効である保証とは見なさないでください。\n\n## 支払いステータス\n\n支払いの `payment_status` フィールドおよび `/v1/payment/list` のフィルターは、以下の値を取ります：\n\n| Status | Description |\n|--------|-------------|\n| `pending` | 作成済み、初期化待ち |\n| `check` | 顧客からの支払い待ち |\n| `awaiting_confirmation` | 支払者のトランザクションがネットワーク上で確認でき、確認数を待っている状態 |\n| `paid` | 支払い完了 |\n| `underpaid_check` | 不足支払い（追加入金可能） |\n| `underpaid` | 不足支払い |\n| `overpaid` | 超過支払い（クレジット済み） |\n| `cancel` | キャンセル／期限切れ |\n| `aml_lock` | AML によりトランザクションがブロック |\n\n> **INFO:** 支払い成功を待ち受ける際は、`paid` と `overpaid` の両方を成功状態として扱い、顧客の注文をクレジットしてください。\n\n### ステータス処理ポリシー\n\n| ステータス | 注文を履行しますか？ | 待機を続けますか？ | 操作アクション |\n|--------|----------------|-------------------|--------------------|\n| `pending` / `check` | いいえ | はい、期限まで | 保留状態を表示し、通常通り照合します。 |\n| `awaiting_confirmation` | いいえ | はい、確認されるまで | `confirmations` を使って確認待ちの状態を表示します。`txid` はすでに判明しています。 |\n| `underpaid_check` | デフォルトはいいえ | はい、追加入金が到着する可能性があります | 各txidを冪等的に保存し、残り支払いのワークフローを表示します。 |\n| `paid` | はい、一度だけ | いいえ | 確認済みイベントから原子単位で履行します。 |\n| `overpaid` | はい、一度だけ | いいえ | 加盟店ポリシーのために過剰/実際の金額を履行および保持する。 |\n| `underpaid` | 製品別 | いいえ | 明示的な部分支払い/手動レビューのポリシーを適用する。 |\n| `cancel` | いいえ | いいえ | 期限切れ/キャンセル済みをマークするが、その後のオンチェーンの証拠はエスカレーションする。 |\n| `aml_lock` | いいえ | 自動履行なし | コンプライアンス/サポートレビュー；自動的に価値を開放しない。 |\n\nステータスはプラットフォームの支払いに対する見解を示すものであり、ローカルの履行状態に取って代わるものではない。返金済み、手動でレビュー済み、または既に履行済みの注文が古いウェブフックによって破損しないよう、両方を保存する。\n\n`/v1/payment/list` リクエストフィルターは現在、`pending`、`check`、`awaiting_confirmation`、`paid`、`underpaid_check`、`underpaid`、`overpaid`、および `cancel` を受け入れます。AML ロックされた支払いであっても、他の支払いエンドポイントで返金可能である `aml_lock` は、フィルターとしては受け入れられません。\n\n## 出金ステータス\n\n`/v1/payout` および `/v1/payout/status/{uuid}` の `status` フィールドは以下のいずれかを取ります：\n\n| Status | Description |\n|--------|-------------|\n| `pending` | 作成済み、処理待ち |\n| `awaiting_confirmation` | ネットワークへブロードキャスト済み、確認待ち — `txid` が設定されます |\n| `completed` | 正常に完了 — `txid` が設定される |\n| `failed` | 送信エラー — `error_type` を参照 |\n| `cancelled` | キャンセル済み |\n\n## 出金エラータイプ\n\n出金が `status = failed` の場合、`error_type` フィールドが理由を示します：\n\n| Code | Description |\n|------|-------------|\n| `aml_risk` | AML リスクチェックにより出金がブロックされました（受取アドレスが高リスクとしてフラグ付け） |\n\n## 確認の進捗\n\nトランザクションがオンチェーンに存在しつつ、まだ確定していない間は、支払い情報・ペイアウトのステータス・両方の webhook に `confirmations` オブジェクトが含まれます。\n\n```json\n\"confirmations\": {\n  \"current\": 3,\n  \"required\": 20\n}\n```\n\n| フィールド | 型 | 説明 |\n|-------|------|-------------|\n| `current` | int | ペイロード生成時点で数えられた確認数 |\n| `required` | int | 資金が確定とみなされるまでにこのネットワークが必要とする確認数 |\n\nトランザクションハッシュが不明な間、このオブジェクトは含まれません。また `required` はネットワークによって異なるため、値をハードコードせずペイロードから読み取ってください。\n\n> **WARNING:** `confirmations` は UI 表示用の進捗情報です。着金を示すのはステータスのみ（支払いは `paid` / `overpaid`、ペイアウトは `completed`）であり、`current >= required` という条件ではありません。"
+  },
+  {
+    "slug": "webhooks",
+    "locale": "ja",
+    "title": "Webhook 通知",
+    "description": "HMAC 署名付き Webhook で支払いと出金のステータス更新をリアルタイムに受信します。",
+    "headings": [
+      {
+        "level": 2,
+        "text": "リクエスト形式",
+        "slug": "request-format"
+      },
+      {
+        "level": 2,
+        "text": "ペイロード",
+        "slug": "payload"
+      },
+      {
+        "level": 3,
+        "text": "支払い成功",
+        "slug": "successful-payment"
+      },
+      {
+        "level": 3,
+        "text": "確認待ち",
+        "slug": "awaiting-confirmation"
+      },
+      {
+        "level": 3,
+        "text": "キャンセル／失敗した支払い",
+        "slug": "cancelled--failed-payment"
+      },
+      {
+        "level": 3,
+        "text": "フィールドリファレンス",
+        "slug": "field-reference"
+      },
+      {
+        "level": 2,
+        "text": "署名の検証",
+        "slug": "verifying-the-signature"
+      },
+      {
+        "level": 2,
+        "text": "出金 Webhook",
+        "slug": "payout-webhooks"
+      },
+      {
+        "level": 3,
+        "text": "ペイロード",
+        "slug": "payload-1"
+      },
+      {
+        "level": 3,
+        "text": "フィールドリファレンス",
+        "slug": "field-reference-1"
+      },
+      {
+        "level": 2,
+        "text": "ベストプラクティス",
+        "slug": "best-practices"
+      },
+      {
+        "level": 2,
+        "text": "配送および処理契約",
+        "slug": "delivery-and-processing-contract"
+      },
+      {
+        "level": 3,
+        "text": "推奨される冪等性キー",
+        "slug": "recommended-idempotency-keys"
+      },
+      {
+        "level": 2,
+        "text": "注文と照合",
+        "slug": "ordering-and-reconciliation"
+      },
+      {
+        "level": 2,
+        "text": "Webhook エンドポイントのセキュリティ",
+        "slug": "webhook-endpoint-security"
+      }
+    ],
+    "markdown": "2328.io は支払いステータスが変化するたびに、`url_callback` に Webhook を送信します。これは支払い成功の通知を受け取る推奨方法です。\n\n## リクエスト形式\n\n- **Method:** `POST`\n- **Content-Type:** `application/json`\n- **Signature:** リクエストボディの `sign` フィールド\n\n## ペイロード\n\n決済 webhook は `/v1/payment/info` の応答形式から `description` を除き、`tx_explorer_url` と検証用の `sign` を含みます。静的ウォレットと出金の webhook も `description` を含みません。\n\n### 支払い成功\n\n```json\n{\n  \"uuid\": \"db17d490-15b6-47b9-9015-91d1d8b119f2\",\n  \"order_id\": \"ORDER-12345\",\n  \"amount\": \"180.00000000\",\n  \"currency\": \"RUB\",\n  \"url\": \"https://go.2328.io/db17d490-15b6-47b9-9015-91d1d8b119f2\",\n  \"expires_at\": \"2026-05-09T16:56:58+03:00\",\n  \"created_at\": \"2026-05-09T15:56:58+03:00\",\n  \"payer_currency\": \"TON\",\n  \"payer_amount\": \"0.95256917\",\n  \"network\": \"TON\",\n  \"address\": \"UQA0RevhkCQx-EltyNgPPeG8dqtnCz7ZslOzMdNQlLxVaNBb\",\n  \"payment_status\": \"paid\",\n  \"txid\": \"41c2a327323480af8e705d05deb09c238a41779928832abef4bb77c862357b11\",\n  \"tx_explorer_url\": \"https://tonviewer.com/transaction/41c2a327323480af8e705d05deb09c238a41779928832abef4bb77c862357b11\",\n  \"payment_amount\": \"0.95256917\",\n  \"merchant_amount\": \"0.949711462490000000\",\n  \"confirmations\": {\n    \"current\": 20,\n    \"required\": 20\n  },\n  \"amount_usd\": \"2.41324380\",\n  \"exchange_rate\": \"0.01340691\",\n  \"sign\": \"6f8c15b6e53b506d5bfa38ed3fb3b50697af73434262153c02e412541372f04d\"\n}\n```\n\n### 確認待ち\n\n支払者のトランザクションがネットワーク上で検出された時点で 1 回だけ送信されます。支払いはまだ確定していません。`txid` は判明していますが、`payment_amount` と `merchant_amount` はまだ `null` です。\n\n```json\n{\n  \"uuid\": \"7f6c1b6f-1c1a-4f2b-9a44-2a2f0d4a5b31\",\n  \"order_id\": \"ORDER-12345\",\n  \"amount\": \"2500.00000000\",\n  \"currency\": \"RUB\",\n  \"url\": \"https://go.2328.io/7f6c1b6f-1c1a-4f2b-9a44-2a2f0d4a5b31\",\n  \"expires_at\": \"2026-05-09T16:56:58+03:00\",\n  \"created_at\": \"2026-05-09T15:56:58+03:00\",\n  \"payer_currency\": \"USDT\",\n  \"payer_amount\": \"33.51727500\",\n  \"network\": \"TRX-TRC20\",\n  \"address\": \"TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t\",\n  \"payment_status\": \"awaiting_confirmation\",\n  \"txid\": \"9242e533703704ef3eaba840f70b4a26333e72c943377ee375fea17badb53def\",\n  \"payment_amount\": null,\n  \"merchant_amount\": null,\n  \"confirmations\": {\n    \"current\": 3,\n    \"required\": 20\n  },\n  \"amount_usd\": \"33.51727500\",\n  \"exchange_rate\": \"0.01340691\",\n  \"sign\": \"0b1e5f9c7a3d2148c6e0b4f7d9a5c3e18f42b6d0a7c9e5314b8f2760d1a3c9e4\"\n}\n```\n\n`underpaid_check` の請求はそのステータスを保ったまま、追加入金のトランザクションがネットワークに現れたときにもこの webhook を受け取ります。\n\n### キャンセル／失敗した支払い\n\n支払いがキャンセルされた場合、またはネットワーク上のトランザクションがないまま期限切れになった場合、`txid`、`payment_amount`、`merchant_amount` は `null` になります。\n\n```json\n{\n  \"uuid\": \"48edaf2d-2c49-4638-8f86-88636f661c1f\",\n  \"order_id\": \"ORDER-12345\",\n  \"amount\": \"2800.00000000\",\n  \"currency\": \"RUB\",\n  \"url\": \"https://go.2328.io/48edaf2d-2c49-4638-8f86-88636f661c1f\",\n  \"expires_at\": \"2026-05-09T06:19:04+03:00\",\n  \"created_at\": \"2026-05-09T05:19:04+03:00\",\n  \"payer_currency\": \"ETH\",\n  \"payer_amount\": \"0.01620968\",\n  \"network\": \"ETH-ERC20\",\n  \"address\": \"0x37c20d6d96d130Bc5B33D832e43b8e16aACe0c59\",\n  \"payment_status\": \"cancel\",\n  \"txid\": null,\n  \"tx_explorer_url\": null,\n  \"payment_amount\": null,\n  \"merchant_amount\": null,\n  \"amount_usd\": \"37.53934800\",\n  \"exchange_rate\": \"0.01340691\",\n  \"sign\": \"40ce68ad9691ad54e684329d75ab5adaf5b01409a2d18d3e0110b8c1be605342\"\n}\n```\n\n### フィールドリファレンス\n\n| Field | Type | Description |\n|-------|------|-------------|\n| `uuid` | string | 支払い UUID |\n| `order_id` | string | 注文 ID |\n| `amount` | decimal (8 dp) | `currency` での法定通貨金額 |\n| `currency` | string | マーチャントが要求した法定通貨 |\n| `url` | string | ホスト型チェックアウト URL |\n| `expires_at` | string (ISO 8601) | 決済セッションの有効期限 |\n| `created_at` | string (ISO 8601) | 決済セッション作成日時 |\n| `payer_currency` | string | 支払者が支払う暗号資産 |\n| `payer_amount` | decimal (8 dp) | 期待される暗号資産の金額 |\n| `network` | string | ブロックチェーンネットワーク |\n| `address` | string | 入金アドレス |\n| `payment_status` | string | `pending`、`check`、`awaiting_confirmation`、`paid`、`underpaid_check`、`underpaid`、`overpaid`、`cancel`、`aml_lock` のいずれか（[References](/api/references) を参照） |\n| `txid` | string \\| null | ブロックチェーンのトランザクションハッシュ。支払者のトランザクションがネットワーク上で確認できた時点で設定されます |\n| `payment_amount` | decimal \\| null | 実際に支払われた金額。支払い後にのみ存在 |\n| `merchant_amount` | decimal (18 dp) \\| null | 手数料控除後にマーチャントへクレジットされる金額 |\n| `tx_explorer_url` | string \\| null | ブロックチェーンエクスプローラーのトランザクション URL。`txid` がない場合、または内部 P2P 送金の場合は `null`。 |\n| `confirmations` | object (optional) | 確認状況：`current` は現在確認された数、`required` は必要な確認数です。利用できない場合は省略されます。 |\n| `amount_usd` | decimal (8 dp) | 作成時点の USD 換算金額 |\n| `exchange_rate` | decimal | 使用された 暗号資産 / 法定通貨 の為替レート |\n| `sign` | string (hex) | ペイロードの HMAC-SHA256 署名 |\n\n## 署名の検証\n\nWebhook 署名を検証するには：\n\n1. ペイロードから `sign` フィールドを取り出す\n2. オブジェクトから `sign` フィールドを削除する\n3. 残りのフィールドを JSON エンコードする\n4. JSON を Base64 エンコードする\n5. API_KEY を使って Base64 文字列の HMAC-SHA256 を計算する\n6. 計算した署名と `sign` 値を定数時間比較で照合する\n\n#### php\n\n```php\n<?php\nfunction verifyWebhookSign(array $data, string $apiKey): bool {\n    $receivedSign = $data['sign'] ?? '';\n    unset($data['sign']);\n\n    $json = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);\n    $base64 = base64_encode($json);\n    $calculated = hash_hmac('sha256', $base64, $apiKey);\n\n    return hash_equals($calculated, $receivedSign);\n}\n\n$apiKey = 'YOUR_API_KEY';\n$payload = json_decode(file_get_contents('php://input'), true);\n\nif (!verifyWebhookSign($payload, $apiKey)) {\n    http_response_code(401);\n    exit;\n}\n\nswitch ($payload['payment_status']) {\n    case 'paid':\n    case 'overpaid':\n        // Credit the order — check idempotency by order_id first\n        break;\n    case 'underpaid_check':\n    case 'underpaid':\n    case 'cancel':\n        break;\n}\n\nhttp_response_code(200);\n```\n\n#### js\n\n```js\nimport crypto from \"crypto\";\nimport express from \"express\";\n\nconst app = express();\napp.use(express.json());\n\nfunction verifyWebhookSign(payload, apiKey) {\n  const { sign, ...rest } = payload;\n  const json = JSON.stringify(rest);\n  const base64 = Buffer.from(json).toString(\"base64\");\n  const calculated = crypto\n    .createHmac(\"sha256\", apiKey)\n    .update(base64)\n    .digest(\"hex\");\n  return crypto.timingSafeEqual(\n    Buffer.from(calculated),\n    Buffer.from(sign || \"\"),\n  );\n}\n\napp.post(\"/webhook\", (req, res) => {\n  if (!verifyWebhookSign(req.body, process.env.API_KEY)) {\n    return res.sendStatus(401);\n  }\n\n  const { order_id, payment_status, txid } = req.body;\n\n  if (payment_status === \"paid\" || payment_status === \"overpaid\") {\n    // Credit the order — check idempotency by order_id first\n  }\n\n  res.sendStatus(200);\n});\n```\n\n#### python\n\n```python\nimport json\nimport hmac\nimport hashlib\nimport base64\nfrom fastapi import FastAPI, Request, HTTPException\n\napp = FastAPI()\nAPI_KEY = \"YOUR_API_KEY\"\n\ndef verify_webhook_sign(payload: dict, api_key: str) -> bool:\n    received = payload.pop(\"sign\", \"\")\n    body = json.dumps(payload, separators=(\",\", \":\"), ensure_ascii=False)\n    b64 = base64.b64encode(body.encode(\"utf-8\")).decode()\n    calculated = hmac.new(api_key.encode(), b64.encode(), hashlib.sha256).hexdigest()\n    return hmac.compare_digest(calculated, received)\n\n@app.post(\"/webhook\")\nasync def webhook(request: Request):\n    payload = await request.json()\n    if not verify_webhook_sign(payload, API_KEY):\n        raise HTTPException(401)\n\n    if payload[\"payment_status\"] in (\"paid\", \"overpaid\"):\n        # Credit the order — check idempotency by order_id first\n        pass\n\n    return {\"ok\": True}\n```\n\n#### go\n\n```go\npackage main\n\nimport (\n    \"bytes\"\n    \"crypto/hmac\"\n    \"crypto/sha256\"\n    \"encoding/base64\"\n    \"encoding/hex\"\n    \"encoding/json\"\n    \"io\"\n    \"net/http\"\n)\n\nfunc verifyWebhookSign(body []byte, apiKey string) (map[string]any, bool) {\n    var payload map[string]any\n    if err := json.Unmarshal(body, &payload); err != nil {\n        return nil, false\n    }\n    received, _ := payload[\"sign\"].(string)\n    delete(payload, \"sign\")\n\n    var buf bytes.Buffer\n    enc := json.NewEncoder(&buf)\n    enc.SetEscapeHTML(false)\n    enc.Encode(payload)\n    reencoded := bytes.TrimRight(buf.Bytes(), \"\\n\")\n\n    b64 := base64.StdEncoding.EncodeToString(reencoded)\n    h := hmac.New(sha256.New, []byte(apiKey))\n    h.Write([]byte(b64))\n    calculated := hex.EncodeToString(h.Sum(nil))\n\n    return payload, hmac.Equal([]byte(calculated), []byte(received))\n}\n\nfunc webhookHandler(w http.ResponseWriter, r *http.Request) {\n    body, _ := io.ReadAll(r.Body)\n    payload, ok := verifyWebhookSign(body, apiKey)\n    if !ok {\n        http.Error(w, \"invalid signature\", http.StatusUnauthorized)\n        return\n    }\n\n    status, _ := payload[\"payment_status\"].(string)\n    if status == \"paid\" || status == \"overpaid\" {\n        // Credit the order — check idempotency first\n    }\n    w.WriteHeader(http.StatusOK)\n}\n```\n\n#### ruby\n\n```ruby\nrequire \"json\"\nrequire \"openssl\"\nrequire \"base64\"\nrequire \"sinatra\"\n\nAPI_KEY = \"YOUR_API_KEY\"\n\ndef verify_webhook_sign(payload, api_key)\n  received = payload.delete(\"sign\") || \"\"\n  body = payload.to_json\n  b64 = Base64.strict_encode64(body)\n  calculated = OpenSSL::HMAC.hexdigest(\"SHA256\", api_key, b64)\n  OpenSSL.fixed_length_secure_compare(calculated, received)\nend\n\npost \"/webhook\" do\n  payload = JSON.parse(request.body.read)\n  halt 401 unless verify_webhook_sign(payload, API_KEY)\n\n  if %w[paid overpaid].include?(payload[\"payment_status\"])\n    # Credit the order — check idempotency by order_id first\n  end\n\n  status 200\nend\n```\n\n> **DANGER:** **ユーザーに資金をクレジットする前に、必ず署名を検証してください。** 署名のない、または不正な署名の Webhook はなりすましリクエストである可能性があります。\n\n## 出金 Webhook\n\n出金の `status` が変化すると、システムは出金作成時に渡された `url_callback` URL に `POST` Webhook を送信します。`url_callback` が指定されていない場合、その出金には Webhook は送信されません。\n\nペイアウトでは、トランザクションがネットワークへブロードキャストされた時点（`status: awaiting_confirmation`、`txid` あり）と、`completed` または `failed` になった時点で webhook が送信されます。\n\n> **WARNING:** 出金 Webhook は通常の API キーではなく **Payout API key** で検証する必要があります。署名アルゴリズムは支払い Webhook と同一です（`sign` を取り除き、JSON エンコード、base64、HMAC-SHA256）が、キーのみが異なります。\n\n### ペイロード\n\n```json\n{\n  \"uuid\": \"019dff1f-0dbd-7277-8d45-271e7775388f\",\n  \"order_id\": \"4dfdcc84402b1185b71cbe399321533e\",\n  \"status\": \"completed\",\n  \"currency\": \"TRX\",\n  \"network\": \"TRX-TRC20\",\n  \"amount\": \"3.00\",\n  \"merchant_amount\": \"3.00\",\n  \"network_amount\": \"3.00\",\n  \"amount_usd\": \"1.04\",\n  \"to_address\": \"THauRv5tcucQRohXg8NiyGTk16DX1XQG5x\",\n  \"memo\": null,\n  \"txid\": \"9242e533703704ef3eaba840f70b4a26333e72c943377ee375fea17badb53def\",\n  \"tx_explorer_url\": \"https://tronscan.org/#/transaction/9242e533703704ef3eaba840f70b4a26333e72c943377ee375fea17badb53def\",\n  \"block_number\": null,\n  \"error_type\": null,\n  \"created_at\": \"2026-05-07T00:08:38+03:00\",\n  \"updated_at\": \"2026-05-07T00:08:54+03:00\",\n  \"confirmations\": {\n    \"current\": 20,\n    \"required\": 20\n  },\n  \"from_currency\": \"USDT\",\n  \"debited_amount\": \"1.050735\",\n  \"debited_currency\": \"USDT\",\n  \"sign\": \"925ad7bf3d6841864101f7cc2c7e30652e70a06cdb04dbe07a0129480000ce4a\"\n}\n```\n\n### フィールドリファレンス\n\n| Field | Type | Description |\n|-------|------|-------------|\n| `uuid` | string | 出金 UUID |\n| `order_id` | string | 提供した冪等性／参照 ID（指定した場合） |\n| `status` | string | `pending`、`awaiting_confirmation`、`completed`、`failed`、`cancelled`（[References](/api/references) を参照） |\n| `currency` | string | 出金通貨 |\n| `network` | string | ブロックチェーンネットワーク |\n| `amount` | decimal | 出金額（`currency` 単位） |\n| `merchant_amount` | decimal | マーチャント残高から課金された金額 |\n| `confirmations` | object (optional) | 確認状況：`current` は現在確認された数、`required` は必要な確認数です。利用できない場合は省略されます。 |\n| `network_amount` | decimal | 実際にオンチェーンで送信された金額 |\n| `amount_usd` | decimal | 出金時点の USD 換算金額 |\n| `to_address` | string | 受取人のブロックチェーンアドレス |\n| `memo` | string \\| null | 使用された場合のメモ／宛先タグ |\n| `txid` | string \\| null | ブロックチェーントランザクションハッシュ。`completed` で設定 |\n| `tx_explorer_url` | string \\| null | ブロックチェーンエクスプローラーのトランザクション URL。`txid` がない場合、または内部 P2P 送金の場合は `null`。 |\n| `block_number` | integer \\| null | オンチェーントランザクションのブロック高 |\n| `error_type` | string \\| null | `status = failed` のときの理由（例：`aml_risk`、[References](/api/references) を参照） |\n| `created_at` | string (ISO 8601) | 出金作成日時 |\n| `updated_at` | string (ISO 8601) | 最終ステータス変更日時 |\n| `confirmations` | object | オンチェーンの確認進捗、`current` / `required`。`txid` が判明した時点で含まれます（[References](/api/references#confirmation-progress) を参照） |\n| `from_currency` | string | 自動換算が使われた場合に出金が引き落とされたソース残高（例：`BTC` 出金に対する `USDT`） |\n| `debited_amount` | decimal | `from_currency` 残高から引き落とされた金額 |\n| `debited_currency` | string | 引き落とし通貨 |\n| `sign` | string (hex) | ペイロードの HMAC-SHA256 署名（**Payout API key** で署名） |\n\n## ベストプラクティス\n\n- **冪等性** — 支払いがすでに処理済みかを常に確認する（`order_id` または `uuid` で）。Webhook は複数回到着することがあります。\n- **高速なレスポンス** — 可能な限り早く HTTP 200 を返してください。重い処理はバックグラウンドキューにオフロードします。\n- **再送信** — システムが HTTP 200 を受け取らない場合、Webhook は 2 分後に再送信されます。最大 5 回まで再試行します。\n- **非同期処理** — レスポンスをブロックしないよう Webhook イベントは非同期に処理してください。\n- **セキュリティ** — ペイロードを信頼する前に必ず `sign` 署名を検証してください。\n\n> **WARNING:** Webhook は順序通りに到着しないことがあります。受信した最初の Webhook が最終状態だと仮定しないでください — 確実性が必要な場合は、必ず `/v1/payment/info`（または `/v1/payout/status/{uuid}`）で再取得してください。\n\n## 配送および処理契約\n\nWebhookエンドポイント内で次の順序を使用してください:\n\n1. シークレットや完全な署名をログに記録せずにリクエストボディを読み取ります。\n2. それが支払い/静的ウォレットイベントか、支払イベントかを識別し、正しいAPIキーを選択します。\n3. `sign` を削除し、文書化されたJSONバイトを再現し、HMAC-SHA256を計算し、定数時間で比較します。\n4. 必要な識別子、10進文字列、およびステータス値を検証します。\n5. インボックス/冪等性レコードを原子的に挿入します。もし既に存在する場合、副作用を繰り返さずにHTTP 200を返します。\n6. 注文/台帳の変更をコミットし、重要でないメール、分析、または通知をキューに追加します。\n7. HTTP 200 を迅速に返します。\n\n冪等性トランザクションを保持している間は、遅いサードパーティサービスを呼び出さないでください。コミット後、返却前にタイムアウトが発生すると再試行が起こる可能性があります。重複はコミット済みの受信ボックスキーを確認し、無操作になる必要があります。\n\n### 推奨される冪等性キー\n\n| イベント | 主要な識別子 | メモ |\n|-------|------------------|-------|\n| 支払いセッション | `uuid` + ステータス/バージョンの証拠 | 同じ請求書でも複数の正当なステータス変更を発生させることができます。 |\n| 部分支払いのチャージ | 請求書 `uuid` + `txid` | 1つの請求書に複数の振込が含まれることがあります。 |\n| 静的ウォレット入金 | ネットワーク + `txid` | `order_id` はそのウォレットへのすべての入金で再利用されます。 |\n| 支払い | 支払い `uuid` + ステータス | Webhookの再試行ロジックから2回目の支払いを作成しないでください。 |\n\nスキーマにイベントIDがない場合は、検証済みペイロードハッシュを追加の監査証拠として保存してください。ただし、上記のビジネス識別子をタイムスタンプに置き換えないでください。\n\n## 注文と照合\n\n配信は少なくとも一度行われ、ステータスメッセージが競合する可能性があります。「最後のリクエストが勝つ」ではなく、単調なビジネスルールを実装してください:\n\n- 古いイベントが遅れて到着した場合でも、履行済みの注文を`check`に戻さないでください;\n- 遅れて届いたイベントによって、確定済みの支払いを `awaiting_confirmation` に戻さないこと。\n- 以前のクレジットを繰り返すことなく、`underpaid_check`が追加のtxidを受け取れるようにしてください;\n- `paid`と`overpaid`をそれぞれ異なる金額を保持したまま成功した決済状態として扱ってください;\n- 権威あるAPIが後で別の状態を報告しない限り、`underpaid`を最終的な部分支払いの結果として維持してください;\n- `aml_lock`をレビューにルーティングし、一般的な再試行ワーカーに履行させないでください;\n- 遷移が不可能な場合、コンテキストが不足している場合、または金銭的にあいまいな場合には、支払い／支払い情報を照会してください。\n\nWebhook 配信が正常に見えても、スケジュールされた照合を実行してください。ローカル端末の状態と入金額を `/v1/payment/info`、`/v1/static-wallet/transactions`、または `/v1/payout/status/{uuid}` と比較し、台帳履歴を静かに上書きするのではなく、差異があれば警告を出してください。\n\n## Webhook エンドポイントのセキュリティ\n\n- HTTPS を必須とし、コールバックを公開可能に保ってください。支払い作成時には、プライベート／ループバックのコールバックターゲットは拒否されます。\n- 小さなリクエストボディの制限と JSON コンテンツタイプを強制してください。\n- 高コストな処理の前にレート制限を行いますが、正当なバーストや再試行の余地は十分に残してください。\n- ウェブフックをソースIPだけで認証してはいけません。ネットワークの許可リストは多層防御の一部であり、HMACの検証は必須です。\n- `sign`、APIキー、ポリシーで必要とされる場合の住所、アプリケーションログから個人メタデータをマスクしてください。\n- 制御されたローテーション期間中は、現在のキーと明示的にスケジュールされた置換キーの両方を利用可能にしておき、どのキーがイベントに署名したかを推測してはいけません。\n- 署名が無効の場合は汎用的なエラーボディを返し、エンドポイントがキーまたはアカウントの情報源とならないようにします。"
+  },
+  {
+    "slug": "ai-integration",
+    "locale": "ja",
+    "title": "AI 統合",
+    "description": "Claude、ChatGPT、Cursor、GitHub Copilot などの AI アシスタントを使って、2328.io を数分でアプリケーションに統合します。",
+    "headings": [
+      {
+        "level": 2,
+        "text": "なぜ AI を使って統合するのか",
+        "slug": "why-use-ai-to-integrate"
+      },
+      {
+        "level": 2,
+        "text": "機械可読なドキュメント",
+        "slug": "machine-readable-docs"
+      },
+      {
+        "level": 2,
+        "text": "MCPサーバーのドキュメント",
+        "slug": "documentation-mcp-server"
+      },
+      {
+        "level": 3,
+        "text": "MCPツール",
+        "slug": "mcp-tools"
+      },
+      {
+        "level": 3,
+        "text": "MCPリソース",
+        "slug": "mcp-resources"
+      },
+      {
+        "level": 3,
+        "text": "MCPプロンプト",
+        "slug": "mcp-prompts"
+      },
+      {
+        "level": 3,
+        "text": "推奨エージェントワークフロー",
+        "slug": "recommended-agent-workflow"
+      },
+      {
+        "level": 2,
+        "text": "Claude または ChatGPT でのクイックスタート",
+        "slug": "quick-start-with-claude-or-chatgpt"
+      },
+      {
+        "level": 3,
+        "text": "Step 1 — ドキュメントを提供する",
+        "slug": "step-1--provide-the-docs"
+      },
+      {
+        "level": 3,
+        "text": "Step 2 — 自分のスタックを伝える",
+        "slug": "step-2--describe-your-stack"
+      },
+      {
+        "level": 3,
+        "text": "Step 3 — レビューとテスト",
+        "slug": "step-3--review-and-test"
+      },
+      {
+        "level": 2,
+        "text": "IDE 統合",
+        "slug": "ide-integrations"
+      },
+      {
+        "level": 3,
+        "text": "Cursor",
+        "slug": "cursor"
+      },
+      {
+        "level": 3,
+        "text": "GitHub Copilot",
+        "slug": "github-copilot"
+      },
+      {
+        "level": 3,
+        "text": "Windsurf / Continue / その他のアシスタント",
+        "slug": "windsurf--continue--other-assistants"
+      },
+      {
+        "level": 2,
+        "text": "Claude API（Agent SDK）",
+        "slug": "claude-api-agent-sdk"
+      },
+      {
+        "level": 2,
+        "text": "うまく機能するプロンプト例",
+        "slug": "example-prompts-that-work-well"
+      },
+      {
+        "level": 2,
+        "text": "AI 支援統合のベストプラクティス",
+        "slug": "best-practices-for-ai-assisted-integration"
+      }
+    ],
+    "markdown": "2328.io のドキュメントは **LLM フレンドリー** に作られています。最新の AI アシスタントに API リファレンス全体を渡すことで、PHP、Node.js、Python、Go、Rust など任意の言語で動作する統合コードを、数時間ではなく数分で生成させることができます。\n\nこのページでは、その効率的な進め方を説明します。\n\n## なぜ AI を使って統合するのか\n\n- **オンボーディングの高速化** — ボイラープレートをスキップし、ビジネスロジックに直行できます\n- **正確な署名処理** — AI は任意の言語で HMAC-SHA256 署名を確実に再現します\n- **Webhook ハンドラー** — 署名検証と冪等なハンドラーを最初から生成します\n- **常に最新** — 私たちの `llms-full.txt` はドキュメント更新のたびに再生成されるため、常に最新のスキーマを得られます\n\n## 機械可読なドキュメント\n\n[llmstxt.org](https://llmstxt.org) 標準に準拠した 3 つのエンドポイントを公開しています：\n\n| Endpoint | Purpose |\n|----------|---------|\n| [`/llms.txt`](https://2328.io/llms.txt) | リンク付きの全ドキュメントの簡易インデックス |\n| [`/llms-full.txt`](https://2328.io/llms-full.txt) | 単一ファイル形式の完全なドキュメント — これを AI チャットに貼り付けます |\n| [`/md/{locale}/{slug}`](https://2328.io/md/en/payments) | 任意のページを生の Markdown として取得 |\n\nすべての HTML ページには、Markdown 版を指す `<link rel=\"alternate\" type=\"text/markdown\">` が出力されており、AI クローラーが自動的にこれを発見できます。\n\n## MCPサーバーのドキュメント\n\n[Model Context Protocol](https://modelcontextprotocol.io)をサポートするAIエージェントは、直接以下に接続できます:\n\n```\nhttps://mcp.2328.io/doc\n```\n\nエンドポイントは公開されており、読み取り専用で、マーチャントAPIキーは不要です。ドキュメントの知識のみを提供し、残高の確認、支払いの作成、資金の移動はできません。\n\n一般的なリモートMCP設定:\n\n```json\n{\n  \"mcpServers\": {\n    \"2328-docs\": {\n      \"url\": \"https://mcp.2328.io/doc\"\n    }\n  }\n}\n```\n\n正確な設定構文はMCPクライアントによって異なります。Streamable HTTPを使用し、クライアントを上記のURLに向けてください。\n\n### MCPツール\n\n| ツール | エージェントが使用すべき場合 |\n|------|------------------------------|\n| `list_docs` | すべてのドキュメントトピックとリソースURIを発見します。 |\n| `search_docs` | セクションレベルの回答を、ランク付けされた抜粋および直接リソースリンクとともに見つけます。 |\n| `get_doc` | 1ページ分の完全なポータブルMarkdown版を読んでください。 |\n| `get_integration_guide` | ホスト型チェックアウト、H2H、正確な暗号通貨請求書、静的ウォレット、自動変換、手動変換、または支払いのためのガイド付きプランを構築します。 |\n\nすべてのツール結果には、構造化されたJSONと人間が読みやすいテキストが含まれます。検索結果は`resource_link`項目を返すため、エージェントは全文コーパスを読み込む代わりに必要なページだけを取得できます。\n\n### MCPリソース\n\n| リソース | 目的 |\n|----------|---------|\n| `docs://2328/index` | 機械可読のサービスおよび文書インデックス。 |\n| `docs://2328/en/full` | 英語統合リファレンスの完全版、共有コードスニペットを拡張。 |\n| `docs://2328/{locale}/{slug}` | ローカライズされたページ1件；翻訳がない場合は英語にフォールバック。 |\n\nリソーステンプレートはロケールとスラッグの補完をサポートしており、互換性のあるクライアントが有効なURIを推測せずに発見できる。\n\n### MCPプロンプト\n\n- `integrate-2328` はエージェントに正しいガイドを読み、実装コード、テスト、設定、運用開始チェックリストを作成させる。\n- `review-2328-integration` はエージェントに既存のコードを確認させ、署名、テナント／プロジェクトスコープ、小数処理、冪等性、ウェブフック順序、あいまいなタイムアウト、および照合ギャップをレビューさせる。\n\n### 推奨エージェントワークフロー\n\n1. 選択した統合パターンには `get_integration_guide` を使用してください。\n2. MCP リソースまたは `get_doc` にリンクされたすべてのページを読みます。\n3. フレームワーク固有または特殊ケースの質問には `search_docs` を使用してください。\n4. API 呼び出しの前に署名とウェブフックのテストを実施してください。\n5. 結果を `review-2328-integration` で確認してください。\n6. 制御された環境で小さな実際の取引をテストしてください。MCP ドキュメントへのアクセスは、本番 API 接続を証明するものではありません。\n\n> **WARNING:** MCP のドキュメントは統合知識のソースであり、ウォレット MCP ではありません。API キー、支払いキー、ウェブフックのシークレット、顧客の個人データ、本番ペイロードをツールの引数やプロンプトに貼り付けないでください。\n\n## Claude または ChatGPT でのクイックスタート\n\n### Step 1 — ドキュメントを提供する\n\n新しいチャットを開き、[`llms-full.txt`](https://2328.io/llms-full.txt) の内容を最初のメッセージとして貼り付けるか、モデルが取得可能であればリンクを共有するだけでも構いません。\n\n### Step 2 — 自分のスタックを伝える\n\n何を構築しているのかをアシスタントに伝えます：\n\n```\nI'm building a Laravel 11 application. I need to:\n1. Create a payment for an order (amount in USD, user pays in USDT TRC20)\n2. Handle the webhook and credit the user's balance\n3. Store payment records in a `payments` table\n\nUse the 2328.io API above. Include HMAC signing, webhook signature\nverification, and idempotency.\n```\n\n### Step 3 — レビューとテスト\n\nアシスタントはコントローラー、サービスクラス、Webhook ハンドラーを生成します。出荷前に以下を確認してください：\n\n- `apiSign()` が HMAC-SHA256 の **前に** ボディを Base64 エンコードしていることを確認する\n- Webhook ハンドラーが署名比較に `===` ではなく `hash_equals()` を使用していることを確認する\n- ハンドラーが冪等であることを確認する — クレジット前に `order_id` / `txid` をチェックする\n- まず開発環境で少額の実支払いをテストする\n\n> **WARNING:** 署名と Webhook 検証ロジックをレビューせずに、AI が生成した決済コードを絶対に出荷しないでください。これらは重要なセキュリティ境界です。\n\n## IDE 統合\n\n### Cursor\n\nCursor 設定でドキュメントをカスタムドキュメントソースとして追加します：\n\n```\nSettings → Features → Docs → Add new doc\nURL: https://2328.io/api\n```\n\nその後、チャットで質問の先頭に `@2328.io` を付けます：\n\n```\n@2328.io generate a webhook handler in Next.js App Router\nwith signature verification and idempotent credit logic\n```\n\n### GitHub Copilot\n\nCopilot Chat は `llms-full.txt` を直接読み取れます：\n\n```\n#fetch https://2328.io/llms-full.txt\n\nUsing the 2328.io API docs above, implement a payout endpoint\nin Express that withdraws USDT BEP20 to a user-supplied address.\n```\n\n### Windsurf / Continue / その他のアシスタント\n\nURL コンテキストやファイル添付に対応するアシスタントであれば、同じ方法で動作します — `llms-full.txt` を添付して目的を伝えてください。\n\n## Claude API（Agent SDK）\n\n2328.io と対話する独自のエージェントやチャットボットを構築する場合、ドキュメントをシステムプロンプトに一度だけ注入します：\n\n```python\nfrom anthropic import Anthropic\nimport urllib.request\n\ndocs = urllib.request.urlopen(\n    \"https://2328.io/llms-full.txt\"\n).read().decode()\n\nclient = Anthropic()\n\nresponse = client.messages.create(\n    model=\"claude-opus-4-7\",\n    max_tokens=4096,\n    system=f\"\"\"You are an integration assistant for 2328.io.\nUse the API reference below to answer questions and generate code.\n\n<docs>\n{docs}\n</docs>\"\"\",\n    messages=[\n        {\"role\": \"user\", \"content\": \"Write a Python function that creates a USDT payment\"}\n    ],\n)\n\nprint(response.content[0].text)\n```\n\n> **INFO:** 完全版ドキュメントファイルは約 15 KB で、最新モデルのコンテキスト制限を大きく下回ります。自分の側でキャッシュし、1 日 1 回更新する運用が可能です。\n\n## うまく機能するプロンプト例\n\n`llms-full.txt` を共有した後、Claude、ChatGPT、または AI IDE に次のプロンプトをコピーしてください：\n\n**バックエンドの完全統合:**\n```\nBuild a Node.js + Express service that exposes two routes:\n- POST /checkout → creates a 2328.io payment and returns the payment URL\n- POST /webhook/2328 → verifies the signature and marks the order as paid\nUse TypeScript, Zod for validation, and a simple in-memory store.\n```\n\n**出金ツール:**\n```\nWrite a CLI in Go that takes a currency, network, amount, and address\nand creates a payout via the 2328.io Payout API. Use a separate payout\nAPI key from env. Poll the status endpoint until the payout is completed.\n```\n\n**ユーザー入金用の固定ウォレット:**\n```\nI have a Django app where users deposit USDT TRC20 to top up their balance.\nEach user should have a permanent deposit address. Implement this using\n2328.io static wallets, including the webhook handler that credits their\nbalance when a deposit arrives.\n```\n\n## AI 支援統合のベストプラクティス\n\n- **`llms-full.txt` から始める** — LLM コンテキスト用に設計されており、ボイラープレートがありません\n- **スタックを具体的に伝える** — フレームワーク、言語のバージョン、ORM\n- **テストを依頼する** — AI は署名ロジックのユニットテスト生成が得意です\n- **エラーハンドリングを再確認する** — AI は失敗パスを省略することがあります\n- **署名コードを手動でレビューする** — 唯一 *正確に* 動作しなければならない部分です\n- **定期的にリフレッシュする** — API が変更されたら、`llms-full.txt` を再取得して再プロンプトします"
+  },
+  {
+    "slug": "payments",
+    "locale": "ja",
+    "title": "Payment API",
+    "description": "2328.io Payment API で暗号資産決済セッションを作成・管理します。",
+    "headings": [
+      {
+        "level": 2,
+        "text": "支払いを作成する",
+        "slug": "create-payment"
+      },
+      {
+        "level": 3,
+        "text": "リクエストパラメータ",
+        "slug": "request-parameters"
+      },
+      {
+        "level": 3,
+        "text": "レスポンス",
+        "slug": "response"
+      },
+      {
+        "level": 2,
+        "text": "ホスト型チェックアウト、H2H、および正確な暗号通貨の金額",
+        "slug": "hosted-checkout-h2h-and-exact-crypto-amounts"
+      },
+      {
+        "level": 3,
+        "text": "支払者選択付きホスト型チェックアウト",
+        "slug": "hosted-checkout-with-payer-choice"
+      },
+      {
+        "level": 3,
+        "text": "直接アドレスH2H請求書",
+        "slug": "direct-address-h2h-invoice"
+      },
+      {
+        "level": 3,
+        "text": "正確な暗号通貨の量に対する請求書",
+        "slug": "invoice-for-an-exact-crypto-amount"
+      },
+      {
+        "level": 2,
+        "text": "冪等性と再試行",
+        "slug": "idempotency-and-retries"
+      },
+      {
+        "level": 2,
+        "text": "支払いのエッジケース",
+        "slug": "payment-edge-cases"
+      },
+      {
+        "level": 2,
+        "text": "支払い情報",
+        "slug": "payment-info"
+      },
+      {
+        "level": 3,
+        "text": "リクエストパラメータ",
+        "slug": "request-parameters-1"
+      },
+      {
+        "level": 2,
+        "text": "支払い一覧",
+        "slug": "payment-list"
+      },
+      {
+        "level": 3,
+        "text": "リクエストパラメータ",
+        "slug": "request-parameters-2"
+      }
+    ],
+    "markdown": "Payment API を使用すると、決済セッションの作成、ホスト型チェックアウトへの顧客のリダイレクト、決済ステータスの追跡が可能です。\n\n## 支払いを作成する\n\n決済セッションを作成し、顧客が支払うための URL を返します。\n\n### リクエストパラメータ\n\n| Field | Type | Required | Description | Values |\n|-------|------|----------|-------------|--------|\n| `amount` | decimal | yes | 通貨での支払い金額。例：`100.00` |  |\n| `currency` | string | yes | 法定通貨（USD、EUR、RUB、…）または暗号資産（USDT、TRX、BTC、…） | `USD`, `EUR`, `RUB`, `KZT`, `UAH`, `UZS`, `USDT`, `USDC`, `BTC`, `ETH`, `GRAM`, `SOL`, `TRX`, `BNB`, `POL`, `LTC`, `DASH`, `DOGE`, `ZEC`, `XRP`, `XMR` |\n| `order_id` | string | yes | 注文 ID。例：`ORDER-12345`（最大 128 文字） |  |\n| `to_currency` | string | no | 事前選択する暗号資産 | `USDT`, `USDC`, `BTC`, `ETH`, `GRAM`, `SOL`, `TRX`, `BNB`, `POL`, `LTC`, `DASH`, `DOGE`, `ZEC`, `XRP`, `XMR` |\n| `network` | string | no\\* | ネットワークコード（`to_currency` が指定されているか、`currency` が暗号資産の場合は必須） | `TRX-TRC20`, `ETH-ERC20`, `BASE`, `BSC-BEP20`, `AVAX-C`, `POL-MATIC`, `TON`, `SOL`, `BTC`, `LTC`, `DASH`, `DOGE`, `ZEC`, `XRP`, `XMR` |\n| `url_return` | string | no | 支払い後のリダイレクト URL。例：`https://your-site.com/return` |  |\n| `url_success` | string | no | `url_return` の代替 |  |\n| `url_callback` | string | yes | Webhook 通知の URL。例：`https://your-site.com/webhook` |  |\n| `invite_code` | string | no | 紹介コード |  |\n| `fee_split` | decimal | no | 支払者に転嫁するマーチャント手数料の割合、0〜100（%）。0 = マーチャントが全額負担、100 = 支払者が全額負担。プロジェクトレベルの設定を上書きします。**例：`30`**（支払者が手数料の 30% を負担）。 |  |\n| `price_markup` | decimal | no | 請求金額の上乗せまたは値引き、−99〜100（%）。プロジェクトレベルの設定を上書きします。**例：`5`**（+5%）または `-10`（10% 割引）。 |  |\n| `description` | string \\| null | no | 任意の説明。最大 500 文字。例：`#client1`。 決済の説明は決済フォームで支払者に表示されます。 [取引の説明](/api/general#transaction-description). |  |\n| `ttl_seconds` | int | no | 請求の有効期間（秒）。`300`（5 分）〜`86400`（24 時間）。この期間を過ぎると請求は失効し、支払いできなくなります。デフォルト：`3600`（1 時間）。**例：`3600`**。 |  |\n\n### レスポンス\n\n```json\n{\n  \"state\": 0,\n  \"result\": {\n    \"uuid\": \"abc123-def456-...\",\n    \"order_id\": \"ORDER-12345\",\n    \"description\": \"#client1\",\n    \"amount\": \"100.00\",\n    \"currency\": \"USD\",\n    \"amount_usd\": \"100.00\",\n    \"exchange_rate\": null,\n    \"url\": \"https://2328.io/pay/abc123-def456-...\",\n    \"tg_deeplink\": \"https://t.me/my2328bot?start=pay_abc123-def456-...\",\n    \"expires_at\": \"2026-01-11T21:00:00Z\",\n    \"created_at\": \"2026-01-11T20:00:00Z\",\n    \"payer_currency\": \"USDT\",\n    \"payer_amount\": \"100.50\",\n    \"network\": \"TRX-TRC20\",\n    \"address\": \"TXYZabc123...\",\n    \"payment_status\": \"check\",\n    \"txid\": null,\n    \"payment_amount\": null,\n    \"qr\": \"data:image/png;base64,iVBORw0...\"\n  }\n}\n```\n\n> **INFO:** `description` — 保存された説明または `null`。以下の認証済みエンドポイントが返します。 [取引の説明](/api/general#transaction-description).\n> \n> `POST /v1/payment`; `POST /v1/payment/info`; `POST /v1/payment/list`.\n\n- 顧客を `result.url` にリダイレクトして支払いを完了させます。\n- `tg_deeplink` — Telegram MiniApp 経由で支払うための Telegram ボットディープリンク。\n- `qr` — 入金アドレスの Base64 エンコード QR コード（data URI）。アドレスがすでに割り当てられているとき（`network` が `to_currency` と一緒に指定されているか、`currency` が暗号資産のとき）に存在します。それ以外は `null` です。\n- `txid`、`payment_amount` — 顧客が支払うまでは `null`。トランザクションがオンチェーンで検出されると埋まります。タイミングを知るには `payment_status: paid` の Webhook を待ち受けてください。\n- `exchange_rate` — まだ換算が適用できない場合（例：法定通貨 → 暗号資産のレートが固定されていない場合）は `null`。支払者の通貨が選択されると埋まります。\n\n> Use your project UUID and the endpoint-appropriate API key from the merchant dashboard.\n\n#### Interactive request: `POST /v1/payment`\n  - `amount` (decimal, required)\n  - `currency` (enum, required): USD,EUR,RUB,KZT,UAH,UZS,USDT,USDC,BTC,ETH,GRAM,SOL,TRX,BNB,POL,LTC,DASH,DOGE,ZEC,XRP,XMR\n  - `order_id` (string, required)\n  - `to_currency` (enum): USDT,USDC,BTC,ETH,GRAM,SOL,TRX,BNB,POL,LTC,DASH,DOGE,ZEC,XRP,XMR\n  - `network` (enum): TRX-TRC20,ETH-ERC20,BASE,BSC-BEP20,AVAX-C,POL-MATIC,TON,SOL,BTC,LTC,DASH,DOGE,ZEC,XRP,XMR\n  - `url_return` (string)\n  - `url_success` (string)\n  - `url_callback` (string, required)\n  - `invite_code` (string)\n  - `fee_split` (decimal)\n  - `price_markup` (decimal)\n  - `description` (string)\n  - `ttl_seconds` (integer)\n\n## ホスト型チェックアウト、H2H、および正確な暗号通貨の金額\n\n同じエンドポイントは、3つの異なる請求書形式をサポートします。1つを意図的に選択してください。金額の意味を混同しないでください。\n\n### 支払者選択付きホスト型チェックアウト\n\n`amount`、`currency`、`order_id`、および`url_callback`を送信しますが、`to_currency`および`network`は省略します。レスポンスには`result.url`が含まれます；`address`、`qr`、および場合によっては支払者フィールドは、支払者がホストページで方向を選択するまで`null`のままです。\n\n```json\n{\n  \"amount\": \"125.00\",\n  \"currency\": \"EUR\",\n  \"order_id\": \"ORDER-2026-1042\",\n  \"description\": \"#client1\",\n  \"url_callback\": \"https://merchant.example/webhooks/2328\",\n  \"url_return\": \"https://merchant.example/orders/ORDER-2026-1042\"\n}\n```\n\n### 直接アドレスH2H請求書\n\n両方の `to_currency` と `network` を送信してください。2328.io は API 呼び出し中にブロックチェーン請求書を作成するため、カスタマーをリダイレクトせずにチェックアウト内で正常なレスポンスを表示できます。\n\n```json\n{\n  \"amount\": \"100.00\",\n  \"currency\": \"USD\",\n  \"to_currency\": \"USDT\",\n  \"network\": \"TRX-TRC20\",\n  \"order_id\": \"ORDER-2026-1043\",\n  \"description\": \"#client1\",\n  \"url_callback\": \"https://merchant.example/webhooks/2328\"\n}\n```\n\nこれらの値は返されたまま正確に表示してください:\n\n- `payer_amount` と `payer_currency` — 支払い指示;\n- `network` と `address` — この請求書の唯一の送付先;\n- `qr` — 同じアドレスのデータURI;\n- `expires_at` — 請求書の期限;\n- `url` — カスタムチェックアウトが完了できない場合の便利なホスト型バックアップ。\n\n> **DANGER:** 住所を生成したり、他の請求書の住所を使い回したり、公開スポット価格から`payer_amount`を計算したりしてはいけません。APIの応答が権威あるものです。\n\n### 正確な暗号通貨の量に対する請求書\n\n請求書自体が暗号通貨で表示されている場合、暗号通貨を`currency`に入れてください:\n\n```json\n{\n  \"amount\": \"25.000000\",\n  \"currency\": \"USDT\",\n  \"network\": \"TRX-TRC20\",\n  \"order_id\": \"ORDER-2026-1044\",\n  \"description\": \"#client1\",\n  \"url_callback\": \"https://merchant.example/webhooks/2328\"\n}\n```\n\n要求された暗号通貨の値は`payer_currency` / `payer_amount`で保持されます。サービスは会計およびレートフィールド用に内部でUSD評価額を保持することもできますが、正確な暗号通貨の指示をその評価額に置き換えないでください。小数点以下の精度を含む返された文字列はそのまま保持してください。\n\nサポートされているネットワークが1つしかない暗号通貨の場合、ネットワークは自動的に選択されることがあります。決定論的な統合のためには、明示的に`network`を指定することを推奨します。ステーブルコインのようなマルチネットワーク資産の場合は、必ず送信してください。\n\n## 冪等性と再試行\n\n`order_id`は認証されたマーチャントプロジェクトにスコープされ、作成の冪等性キーとして機能します。支払いがすでに存在する場合、APIは`state: 0`とともにそのセッションを返します。\n\n> **WARNING:** 同じ`order_id`での再試行は**「この請求書を更新する」ことを意味する**わけではありません。既存のセッションが返されるため、変更された金額、通貨、コールバック、マークアップ、TTL、または方向フィールドは無視される場合があります。最初のリクエストを保持し、競合する再試行は自分のアプリケーションで拒否してください。\n\n推奨作成アルゴリズム:\n\n1. ローカルの支払い試行とユニークな`order_id`を1つのデータベーストランザクションで挿入してください。\n2. 署名済みAPIリクエストを送信してください。\n3. 返された`uuid`と完全なレスポンスを保持してください。\n4. HTTP結果が失われた場合、同一のリクエストを再試行するか、`/v1/payment/info`を`order_id`で照会してください。\n5. 上流のリクエストがタイムアウトしたからといって、二つ目のローカル注文を作成してはいけません。\n\n## 支払いのエッジケース\n\n| 状況 | 正しい処理 |\n|-----------|------------------|\n| `address` / `qr` は `null` です | 支払者方向が初期化されていません。`url` にリダイレクトするか、新しい `order_id` を使って正しく指定された新しい H2H 請求書を作成してください。 |\n| HTTP `400` バリデーションエラー | フィールドレベルの `errors` を読み取って、入力を変更せずに再試行しないでください。 |\n| HTTP `429` | ジッター付き指数バックオフで再試行し、同じ `order_id` を保持してください。 |\n| HTTP `503` / `direction_disabled` | リフレッシュ `/v1/directions`; 方向を一時的に非表示にするか、後で再試行してください。 |\n| クライアントのリクエストがタイムアウトしました | 結果を不明として扱います。他のものを作成する前に `order_id` で問い合わせてください。 |\n| `awaiting_confirmation` | 支払者のトランザクションがオンチェーンにあり確認を待っています。`txid` を保存し、待機状態を表示して `paid` / `overpaid` を待ってください。 |\n| `underpaid_check` | 部分的なイベントを保存し、追加または後のステータスを待ちます。追加のtxidが届いた場合でも二重でクレジットしないでください。 |\n| `underpaid` | 最終未払い状態。実際にクレジットされた金額に対して、設定した履行/手動確認ポリシーを適用してください。 |\n| `overpaid` | 余剰資金を伴う成功した支払い。冪等的に履行し、実際の金額を照合/払い戻しポリシーのために保持してください。 |\n| `aml_lock` | 自動で履行や資金解放を行わず、コンプライアンス/サポートワークフローにルーティングしてください。 |\n| `cancel` | 請求書は期限切れになったか、キャンセルされました。遅延したオンチェーンの送金が不可能だと推測しないでください。後のイベントはサポートと照合してください。 |\n\nブラウザの戻りURLはナビゲーション用のみです。顧客は支払いをせずに開くことも、支払い後に閉じることも、後で再度開くこともできます。商人の注文を確定できるのは、確認済みのAPI/ウェブフック状態のみです。\n\n## 支払い情報\n\n`uuid` または `order_id` で現在の支払いステータスを取得します。\n\n### リクエストパラメータ\n\n| Field | Type | Required | Description | Values |\n|-------|------|----------|-------------|--------|\n| `uuid` | string | yes\\* | 支払い UUID（作成時の `result.uuid`） |  |\n| `order_id` | string | yes\\* | 注文 ID |  |\n\n> **INFO:** `uuid` または `order_id` のいずれかが必須です。\n\n支払者のトランザクションがネットワークの確認を待っている間、レスポンスは `payment_status: awaiting_confirmation` を返し、`txid` はすでに設定され `confirmations` オブジェクトが含まれます（[References](/api/references#confirmation-progress) を参照）。\n\n#### Interactive request: `POST /v1/payment/info`\n  - `uuid` (string)\n  - `order_id` (string)\n\n> **INFO:** 確認状況を取得できる場合、`result.confirmations` が返されます。`current` は現在確認された数、`required` は必要な確認数です。確認データがない場合、このフィールドは省略されます。\n\n```json\n{\n  \"confirmations\": {\n    \"current\": 12,\n    \"required\": 20\n  }\n}\n```\n\n## 支払い一覧\n\nフィルタリングおよびページネーション付きで、すべての支払いの一覧を取得します。\n\n### リクエストパラメータ\n\n| Field | Type | Required | Description | Values |\n|-------|------|----------|-------------|--------|\n| `status` | string | no | 支払いステータスでフィルタ（[References](/api/references) を参照） | `pending`, `check`, `awaiting_confirmation`, `paid`, `underpaid_check`, `underpaid`, `overpaid`, `cancel` |\n| `date_from` | date | no | 開始日（YYYY-MM-DD）。例：`2026-01-01` |  |\n| `date_to` | date | no | 終了日（YYYY-MM-DD）。例：`2026-01-31` |  |\n| `page` | int | no | ページ番号、デフォルトは `1` |  |\n| `per_page` | int | no | 1 ページあたりの件数、デフォルトは `15`、最大 `5000` |  |\n\n#### Interactive request: `POST /v1/payment/list`\n  - `status` (enum): pending,check,awaiting_confirmation,paid,underpaid_check,underpaid,overpaid,cancel\n  - `date_from` (string)\n  - `date_to` (string)\n  - `page` (integer)\n  - `per_page` (integer)"
+  },
+  {
+    "slug": "payouts",
+    "locale": "ja",
+    "title": "Payout API",
+    "description": "マーチャント残高から任意のブロックチェーンアドレスへ出金します。",
+    "headings": [
+      {
+        "level": 2,
+        "text": "出金を作成する",
+        "slug": "create-payout"
+      },
+      {
+        "level": 3,
+        "text": "リクエストパラメータ",
+        "slug": "request-parameters"
+      },
+      {
+        "level": 3,
+        "text": "リクエスト例",
+        "slug": "request-examples"
+      },
+      {
+        "level": 3,
+        "text": "レスポンス例",
+        "slug": "response-example"
+      },
+      {
+        "level": 2,
+        "text": "出金を試算する",
+        "slug": "calculate-payout"
+      },
+      {
+        "level": 3,
+        "text": "リクエストパラメータ",
+        "slug": "calc-request-parameters"
+      },
+      {
+        "level": 3,
+        "text": "リクエスト例",
+        "slug": "calc-request-example"
+      },
+      {
+        "level": 3,
+        "text": "レスポンス例",
+        "slug": "calc-response-example"
+      },
+      {
+        "level": 2,
+        "text": "出金情報",
+        "slug": "payout-info"
+      },
+      {
+        "level": 2,
+        "text": "出金ステータス",
+        "slug": "payout-status"
+      },
+      {
+        "level": 3,
+        "text": "パスパラメータ",
+        "slug": "path-parameters"
+      },
+      {
+        "level": 3,
+        "text": "レスポンス例",
+        "slug": "response-example-1"
+      },
+      {
+        "level": 2,
+        "text": "レスポンスフィールド",
+        "slug": "response-fields"
+      },
+      {
+        "level": 2,
+        "text": "出金ステータス",
+        "slug": "payout-statuses"
+      },
+      {
+        "level": 2,
+        "text": "エラータイプ",
+        "slug": "error-types"
+      },
+      {
+        "level": 2,
+        "text": "Webhook 通知",
+        "slug": "webhook-notifications"
+      },
+      {
+        "level": 3,
+        "text": "ペイロード",
+        "slug": "payload"
+      }
+    ],
+    "markdown": "Payout API を使用すると、マーチャント残高から任意のブロックチェーンアドレスへプログラム的に資金を出金できます。\n\n> **WARNING:** すべての Payout エンドポイントでは、`sign` 署名の生成に専用の **Payout API key** を使用する必要があります。このキーは通常の API キーとは異なり、プロジェクト設定で生成する必要があります。\n\n## 出金を作成する\n\nマーチャント残高からの出金リクエストを作成します。\n\n`POST /v1/payout`\n\n### リクエストパラメータ\n\n| Field | Type | Required | Description |\n|-------|------|----------|-------------|\n| `currency` | string | yes | 出金通貨（[References](/api/references) を参照） |\n| `network` | string | yes | ネットワークコード（[References](/api/references) を参照） |\n| `amount` | string | yes | 出金額 |\n| `to_address` | string | yes | 受取人のブロックチェーンアドレス |\n| `order_id` | string | no | **冪等性キー** — プロジェクト内で一意。同じ `order_id` で `POST` を再送信しても新しい出金は作成されず、既存のものが返されます |\n| `description` | string \\| null | no | 任意の説明。最大 500 文字。例：`#client1`。 [取引の説明](/api/general#transaction-description). |\n| `url_callback` | string | no | 出金 Webhook の URL。この出金で Webhook を無効にする場合は省略します |\n| `memo` | string \\| null | no | 宛先タグ／メモ。現在は **TON** および **SOL** ネットワークでのみ使用、最大 255 文字 |\n| `from_currency` | string | no | 出金時に引き落とし、`currency` へ自動換算するソース残高。残高を `USDT` のような安定コインで保持したまま、ボラタイルな資産（`BTC`、`ETH`、…）で出金できます — ボラタイルな暗号資産を自分で保有する必要はありません。`\"USDT\"` を指定すると USDT 残高から引き落とします |\n| `fee_option` | string | no | 手数料の課金方法。`deduct`（デフォルト） — ネットワーク手数料 + プラットフォーム手数料が `amount` から差し引かれ、受取人は `amount - fees` を受け取ります。`add` — 手数料が上乗せされ、マーチャントから `amount + fees` が引き落とされ、受取人は正確に `amount` を受け取ります |\n\n> **INFO:** **冪等性。** プロジェクト内で出金は `order_id` によって一意になります。同じ `order_id` で同じ `POST` を再送信しても **安全です** — API は新しい出金を作成する代わりに既存の出金を返します。本番の出金では常に `order_id` を渡してください。\n\n### リクエスト例\n\n```bash\ncurl -X POST https://api.2328.io/api/v1/payout \\\n  -H \"Content-Type: application/json\" \\\n  -H \"User-Agent: MyShop/1.0 (+https://myshop.example)\" \\\n  -H \"project: YOUR_PROJECT_UUID\" \\\n  -H \"sign: YOUR_HMAC_SIGNATURE\" \\\n  -d '{\"currency\":\"TRX\",\"network\":\"TRX-TRC20\",\"amount\":\"1.00\",\"to_address\":\"TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t\",\"order_id\":\"9ed25264-8be4-439f-acf5-2a8732538d27\",\"description\":\"#client1\",\"url_callback\":\"https://your-site.com/webhook/payout\",\"memo\":null,\"fee_option\":\"deduct\"}'\n```\n\n```php\n<?php\nfunction apiSign(string $body, string $apiKey): string {\n    return hash_hmac('sha256', base64_encode($body), $apiKey);\n}\n\n$project = 'YOUR_PROJECT_UUID';\n$apiKey  = 'YOUR_PAYOUT_API_KEY';\n\n$data = [\n    'currency'     => 'TRX',\n    'network'      => 'TRX-TRC20',\n    'amount'       => '1.00',\n    'to_address'   => 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t',\n    'order_id'     => '9ed25264-8be4-439f-acf5-2a8732538d27',\n    'description'  => '#client1',\n    'url_callback' => 'https://your-site.com/webhook/payout',\n    'memo'         => null,\n    'fee_option'   => 'deduct',\n];\n\n$body = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);\n$sign = apiSign($body, $apiKey);\n\n$ch = curl_init('https://api.2328.io/api/v1/payout');\ncurl_setopt_array($ch, [\n    CURLOPT_RETURNTRANSFER => true,\n    CURLOPT_POST           => true,\n    CURLOPT_POSTFIELDS     => $body,\n    CURLOPT_HTTPHEADER     => [\n        'Content-Type: application/json',\n        'User-Agent: MyShop/1.0 (+https://myshop.example)',\n        \"project: $project\",\n        \"sign: $sign\",\n    ],\n]);\n$response = json_decode(curl_exec($ch), true);\n```\n\n```javascript\nimport { createHmac } from \"crypto\";\n\nfunction apiSign(body, apiKey) {\n  const base64 = Buffer.from(body, \"utf8\").toString(\"base64\");\n  return createHmac(\"sha256\", apiKey).update(base64).digest(\"hex\");\n}\n\nconst PROJECT_UUID    = \"YOUR_PROJECT_UUID\";\nconst PAYOUT_API_KEY  = process.env.PAYOUT_API_KEY;\n\nconst data = {\n  currency:     \"TRX\",\n  network:      \"TRX-TRC20\",\n  amount:       \"1.00\",\n  to_address:   \"TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t\",\n  order_id:     \"9ed25264-8be4-439f-acf5-2a8732538d27\",\n  description:  \"#client1\",\n  url_callback: \"https://your-site.com/webhook/payout\",\n  memo:         null,\n  fee_option:   \"deduct\",\n};\n\nconst body = JSON.stringify(data);\nconst sign = apiSign(body, PAYOUT_API_KEY);\n\nconst res = await fetch(\"https://api.2328.io/api/v1/payout\", {\n  method: \"POST\",\n  headers: {\n    \"Content-Type\": \"application/json\",\n    \"User-Agent\":   \"MyShop/1.0 (+https://myshop.example)\",\n    project:        PROJECT_UUID,\n    sign,\n  },\n  body,\n});\nconst json = await res.json();\n```\n\n```python\nimport json\nimport hmac\nimport hashlib\nimport base64\nimport httpx\n\ndef api_sign(body: str, api_key: str) -> str:\n    b64 = base64.b64encode(body.encode(\"utf-8\")).decode()\n    return hmac.new(api_key.encode(), b64.encode(), hashlib.sha256).hexdigest()\n\nPROJECT_UUID    = \"YOUR_PROJECT_UUID\"\nPAYOUT_API_KEY  = \"YOUR_PAYOUT_API_KEY\"\n\ndata = {\n    \"currency\":     \"TRX\",\n    \"network\":      \"TRX-TRC20\",\n    \"amount\":       \"1.00\",\n    \"to_address\":   \"TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t\",\n    \"order_id\":     \"9ed25264-8be4-439f-acf5-2a8732538d27\",\n    \"description\":  \"#client1\",\n    \"url_callback\": \"https://your-site.com/webhook/payout\",\n    \"memo\":         None,\n    \"fee_option\":   \"deduct\",\n}\n\nbody = json.dumps(data, separators=(\",\", \":\"), ensure_ascii=False)\nsign = api_sign(body, PAYOUT_API_KEY)\n\nr = httpx.post(\n    \"https://api.2328.io/api/v1/payout\",\n    headers={\n        \"Content-Type\": \"application/json\",\n        \"User-Agent\":   \"MyShop/1.0 (+https://myshop.example)\",\n        \"project\":      PROJECT_UUID,\n        \"sign\":         sign,\n    },\n    content=body.encode(\"utf-8\"),\n)\nresponse = r.json()\n```\n\n```go\npackage main\n\nimport (\n    \"bytes\"\n    \"crypto/hmac\"\n    \"crypto/sha256\"\n    \"encoding/base64\"\n    \"encoding/hex\"\n    \"encoding/json\"\n    \"net/http\"\n)\n\nfunc apiSign(body []byte, apiKey string) string {\n    b64 := base64.StdEncoding.EncodeToString(body)\n    h := hmac.New(sha256.New, []byte(apiKey))\n    h.Write([]byte(b64))\n    return hex.EncodeToString(h.Sum(nil))\n}\n\nfunc marshalCanonical(v any) ([]byte, error) {\n    var buf bytes.Buffer\n    enc := json.NewEncoder(&buf)\n    enc.SetEscapeHTML(false)\n    if err := enc.Encode(v); err != nil {\n        return nil, err\n    }\n    return bytes.TrimRight(buf.Bytes(), \"\\n\"), nil\n}\n\ntype CreatePayout struct {\n    Currency    string  `json:\"currency\"`\n    Network     string  `json:\"network\"`\n    Amount      string  `json:\"amount\"`\n    ToAddress   string  `json:\"to_address\"`\n    OrderID     string  `json:\"order_id\"`\n    Description string  `json:\"description\"`\n    URLCallback string  `json:\"url_callback\"`\n    Memo        *string `json:\"memo\"`\n    FeeOption   string  `json:\"fee_option\"`\n}\n\nfunc main() {\n    const projectUUID   = \"YOUR_PROJECT_UUID\"\n    const payoutAPIKey  = \"YOUR_PAYOUT_API_KEY\"\n\n    data := CreatePayout{\n        Currency:    \"TRX\",\n        Network:     \"TRX-TRC20\",\n        Amount:      \"1.00\",\n        ToAddress:   \"TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t\",\n        OrderID:     \"9ed25264-8be4-439f-acf5-2a8732538d27\",\n        Description: \"#client1\",\n        URLCallback: \"https://your-site.com/webhook/payout\",\n        Memo:        nil,\n        FeeOption:   \"deduct\",\n    }\n\n    body, err := marshalCanonical(data)\n    if err != nil {\n        panic(err)\n    }\n    sign := apiSign(body, payoutAPIKey)\n\n    req, _ := http.NewRequest(\"POST\",\n        \"https://api.2328.io/api/v1/payout\",\n        bytes.NewReader(body))\n    req.Header.Set(\"Content-Type\", \"application/json\")\n    req.Header.Set(\"User-Agent\", \"MyShop/1.0 (+https://myshop.example)\")\n    req.Header.Set(\"project\", projectUUID)\n    req.Header.Set(\"sign\", sign)\n\n    resp, err := http.DefaultClient.Do(req)\n    if err != nil {\n        panic(err)\n    }\n    defer resp.Body.Close()\n}\n```\n\n### レスポンス例\n\n```json\n{\n  \"state\": 0,\n  \"result\": {\n    \"uuid\": \"019dea62-1727-72aa-ac2c-eaf2ade193ef\",\n    \"order_id\": \"9ed25264-8be4-439f-acf5-2a8732538d27\",\n    \"description\": \"#client1\",\n    \"status\": \"pending\",\n    \"currency\": \"TRX\",\n    \"network\": \"TRX-TRC20\",\n    \"amount\": \"1.00\",\n    \"merchant_amount\": \"1\",\n    \"network_amount\": \"0.89\",\n    \"amount_usd\": \"0.33\",\n    \"to_address\": \"TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t\",\n    \"memo\": null,\n    \"txid\": null,\n    \"tx_explorer_url\": null,\n    \"block_number\": null,\n    \"error_type\": null,\n    \"created_at\": \"2026-05-02T23:29:50+03:00\",\n    \"updated_at\": \"2026-05-02T23:29:50+03:00\"\n  }\n}\n```\n\n> **INFO:** `description` — 保存された説明または `null`。以下の認証済みエンドポイントが返します。 [取引の説明](/api/general#transaction-description).\n> \n> `POST /v1/payout`; `POST /v1/payout/info`; `GET /v1/payout/status/{uuid}`.\n\n> **INFO:** **手数料。** デフォルトは `fee_option: deduct` — ネットワーク手数料 + プラットフォーム手数料が `amount` から差し引かれます（受取人は `amount - fees` を受け取る）。`fee_option: add` を渡すと手数料が上乗せされます — 受取人は正確に `amount` を受け取り、マーチャントから `amount + fees` が引き落とされます。\n\n## 出金を試算する\n\n出金額と手数料を **出金を作成せず**、残高を引き落とすこともなく見積もります。確認前にユーザーが実際に受け取る（または支払う）正確な金額を表示するのに使います。\n\n`POST /v1/payout/calc`\n\n### リクエストパラメータ\n\n[出金を作成する](#create-payout) と同一です — フィールドも署名も同じ。`description`, `order_id`、`url_callback`、`to_address`、`memo` も受け付けますが無視されます: 出金は永続化されず、callback も送信されません。\n\n`/v1/payout/calc` は `description` を無視します。手数料に影響せず、保存も返却もされません。\n\n### リクエスト例\n\n```bash\ncurl -X POST https://api.2328.io/api/v1/payout/calc \\\n  -H \"Content-Type: application/json\" \\\n  -H \"User-Agent: MyShop/1.0 (+https://myshop.example)\" \\\n  -H \"project: YOUR_PROJECT_UUID\" \\\n  -H \"sign: YOUR_HMAC_SIGNATURE\" \\\n  -d '{\"currency\":\"USDT\",\"network\":\"TRX-TRC20\",\"amount\":\"100\",\"fee_option\":\"add\"}'\n```\n\n### レスポンス例\n\n```json\n{\n  \"state\": 0,\n  \"result\": {\n    \"currency\": \"USDT\",\n    \"network\": \"TRX-TRC20\",\n    \"amount\": \"100\",\n    \"fee_option\": \"add\",\n    \"merchant_amount\": \"103.00000000\",\n    \"network_amount\": \"100\",\n    \"total_fee\": \"3.00000000\",\n    \"total_fee_usd\": \"3.00000000\"\n  }\n}\n```\n\n> **INFO:** **プレビュー専用。** このエンドポイントは読み取り専用です — 残高は引き落とされず、出金レコードも作成されません。UI に手数料の内訳を表示するために、必要なだけ呼び出して構いません。\n\n## 出金情報\n\nシステムの `uuid` または独自の `order_id` で現在の出金情報を取得します。\n\n`POST /v1/payout/info`\n\n- `uuid` — 出金作成時に `result.uuid` で返された出金 UUID。\n- `order_id` — 出金作成時に指定した独自の出金識別子。\n\n`uuid` または `order_id` の少なくとも一方が必要です。両方を指定する場合は、認証済みプロジェクト内の同じ出金を示す必要があります。\n\n```bash\ncurl -X POST https://api.2328.io/api/v1/payout/info \\\n  -H \"Content-Type: application/json\" \\\n  -H \"User-Agent: MyShop/1.0 (+https://myshop.example)\" \\\n  -H \"project: YOUR_PROJECT_UUID\" \\\n  -H \"sign: YOUR_HMAC_SIGNATURE\" \\\n  -d '{\"order_id\":\"4dfdcc84402b1185b71cbe399321533e\"}'\n```\n\n正確な JSON リクエスト本文から Payout API key を使用して `sign` を計算してください。レスポンスは下記のステータスエンドポイントと同じ `result` スキーマを使用します。\n\n## 出金ステータス\n\n出金リクエストのステータスを取得します。\n\n`GET /v1/payout/status/{uuid}`\n\n### パスパラメータ\n\n| Field | Type | Required | Description |\n|-------|------|----------|-------------|\n| `uuid` | string | yes | 出金 UUID（作成時の `result.uuid`） |\n\n### レスポンス例\n\n```json\n{\n  \"state\": 0,\n  \"result\": {\n    \"uuid\": \"019dff1f-0dbd-7277-8d45-271e7775388f\",\n    \"order_id\": \"4dfdcc84402b1185b71cbe399321533e\",\n    \"description\": \"#client1\",\n    \"status\": \"completed\",\n    \"currency\": \"TRX\",\n    \"network\": \"TRX-TRC20\",\n    \"amount\": \"3.00\",\n    \"merchant_amount\": \"3.00\",\n    \"network_amount\": \"3.00\",\n    \"amount_usd\": \"1.04\",\n    \"to_address\": \"THauRv5tcucQRohXg8NiyGTk16DX1XQG5x\",\n    \"memo\": null,\n    \"txid\": \"9242e533703704ef3eaba840f70b4a26333e72c943377ee375fea17badb53def\",\n    \"tx_explorer_url\": \"https://tronscan.org/#/transaction/9242e533703704ef3eaba840f70b4a26333e72c943377ee375fea17badb53def\",\n    \"block_number\": null,\n    \"error_type\": null,\n    \"created_at\": \"2026-05-07T00:08:38+03:00\",\n    \"updated_at\": \"2026-05-07T00:08:54+03:00\",\n    \"confirmations\": {\n      \"current\": 20,\n      \"required\": 20\n    },\n    \"from_currency\": \"USDT\",\n    \"debited_amount\": \"1.050735\",\n    \"debited_currency\": \"USDT\"\n  }\n}\n```\n\n> **INFO:** この GET リクエストでは、署名は空のボディから計算します：\n> `hash_hmac('sha256', base64_encode(''), $apiKey)`\n\n## レスポンスフィールド\n\n`POST /v1/payout`, `POST /v1/payout/info` および `GET /v1/payout/status/{uuid}` の `result` で返されるフィールド：\n\n| Field | Type | Description |\n|-------|------|-------------|\n| `uuid` | string | システムにより割り当てられた出金 UUID |\n| `order_id` | string | 内部の出金識別子（プロジェクト内で一意） |\n| `description` | string \\| null | 任意の説明。最大 500 文字。例：`#client1`。 [取引の説明](/api/general#transaction-description). |\n| `status` | string | 現在の出金ステータス（下記参照） |\n| `currency` | string | 出金通貨 |\n| `network` | string | ネットワークコード |\n| `amount` | string | リクエストされた出金額 |\n| `merchant_amount` | string | マーチャント残高から引き落とされた金額 |\n| `confirmations` | object (optional) | 確認状況：`current` は現在確認された数、`required` は必要な確認数です。利用できない場合は省略されます。 |\n| `network_amount` | string | 実際にオンチェーンで送信された金額（ネットワーク手数料 + プラットフォーム手数料控除後） |\n| `amount_usd` | string | 出金額の USD 換算 |\n| `to_address` | string | 受取人のブロックチェーンアドレス |\n| `memo` | string \\| null | 宛先タグ／メモ（TON、SOL）。それ以外は `null` |\n| `txid` | string \\| null | ブロックチェーントランザクションハッシュ。トランザクションが送信されるまでは `null` |\n| `tx_explorer_url` | string \\| null | ブロックチェーンエクスプローラーのトランザクション URL。`txid` がない場合、または内部 P2P 送金の場合は `null`。 |\n| `block_number` | int \\| null | トランザクションが含まれたブロック番号。含まれるまでは `null` |\n| `error_type` | string \\| null | `status = failed` のときの失敗理由（下記の Error types を参照）。それ以外は `null` |\n| `created_at` | string (ISO 8601) | 出金作成日時 |\n| `updated_at` | string (ISO 8601) | 最終ステータス変更日時 |\n| `confirmations` | object | オンチェーンの確認進捗、`current` / `required`。トランザクションのブロードキャスト後に含まれます（[References](/api/references#confirmation-progress) を参照） |\n| `from_currency` | string \\| null | 自動換算が使われた場合に出金が引き落とされたソース残高（例：`BTC` 出金に対する `USDT`）。換算が行われなかった場合は `null` |\n| `debited_amount` | string \\| null | 換算後にソース残高から実際に引き落とされた金額。自動換算が使われる場合のみ存在 |\n| `debited_currency` | string \\| null | `debited_amount` の通貨 — 資金が引き落とされた残高 |\n\n## 出金ステータス\n\n`status` フィールドは以下の値を取り得ます：\n\n| Status | Description |\n|--------|-------------|\n| `pending` | 作成済み、処理待ち |\n| `awaiting_confirmation` | ネットワークへブロードキャスト済み、確認待ち — `txid` が設定されます |\n| `completed` | 正常に完了 — `txid` が設定される |\n| `failed` | 送信エラー — `error_type` を参照 |\n| `cancelled` | キャンセル済み |\n\n## エラータイプ\n\n`status = failed` の場合、`error_type` フィールドが理由を示します：\n\n| Code | Description |\n|------|-------------|\n| `aml_risk` | AML リスクチェックにより出金がブロックされました（受取アドレスが高リスクとしてフラグ付け） |\n\n## Webhook 通知\n\n出金のステータスが変化すると、システムは出金作成時に渡された `url_callback` URL に `POST` Webhook を送信します。`url_callback` が指定されていない場合、その出金には Webhook は送信されません。\n\n- **Method:** `POST`\n- **Content-Type:** `application/json`\n- **Signature:** リクエストボディの `sign` フィールド。**Payout API key**（出金リクエストの署名と同じキー）で計算されます。\n\nペイアウトでは、トランザクションがネットワークへブロードキャストされた時点（`status: awaiting_confirmation`、`txid` あり）と、`completed` または `failed` になった時点で webhook が送信されます。\n\nペイロードは `GET /v1/payout/status/{uuid}` の `result` から `description` を除き、検証用の `sign` を追加したものです。\n\n### ペイロード\n\n```json\n{\n  \"uuid\": \"019dff1f-0dbd-7277-8d45-271e7775388f\",\n  \"order_id\": \"4dfdcc84402b1185b71cbe399321533e\",\n  \"status\": \"completed\",\n  \"currency\": \"TRX\",\n  \"network\": \"TRX-TRC20\",\n  \"amount\": \"3.00\",\n  \"merchant_amount\": \"3.00\",\n  \"network_amount\": \"3.00\",\n  \"amount_usd\": \"1.04\",\n  \"to_address\": \"THauRv5tcucQRohXg8NiyGTk16DX1XQG5x\",\n  \"memo\": null,\n  \"txid\": \"9242e533703704ef3eaba840f70b4a26333e72c943377ee375fea17badb53def\",\n  \"tx_explorer_url\": \"https://tronscan.org/#/transaction/9242e533703704ef3eaba840f70b4a26333e72c943377ee375fea17badb53def\",\n  \"block_number\": null,\n  \"error_type\": null,\n  \"created_at\": \"2026-05-07T00:08:38+03:00\",\n  \"updated_at\": \"2026-05-07T00:08:54+03:00\",\n  \"confirmations\": {\n    \"current\": 20,\n    \"required\": 20\n  },\n  \"from_currency\": \"USDT\",\n  \"debited_amount\": \"1.050735\",\n  \"debited_currency\": \"USDT\",\n  \"sign\": \"925ad7bf3d6841864101f7cc2c7e30652e70a06cdb04dbe07a0129480000ce4a\"\n}\n```\n\n> **WARNING:** **署名の検証。** [支払い Webhook](/api/webhooks) と同じアルゴリズムを使用しますが、通常の API キーではなく **Payout API key** で署名します。`sign` フィールドを取り除き、残りのペイロードを JSON エンコードし、Base64 エンコードしてから `hash_hmac('sha256', $base64, $payoutApiKey)` を計算し、受信した `sign` と比較してください。"
+  },
+  {
+    "slug": "static-wallets",
+    "locale": "ja",
+    "title": "固定ウォレット",
+    "description": "特定の注文やユーザーに紐付く永続的な入金アドレス。継続的および長期の支払いに最適です。",
+    "headings": [
+      {
+        "level": 2,
+        "text": "固定ウォレットを作成する",
+        "slug": "create-static-wallet"
+      },
+      {
+        "level": 3,
+        "text": "リクエストパラメータ",
+        "slug": "request-parameters"
+      },
+      {
+        "level": 3,
+        "text": "リクエスト例",
+        "slug": "request-example"
+      },
+      {
+        "level": 3,
+        "text": "レスポンス例",
+        "slug": "response-example"
+      },
+      {
+        "level": 2,
+        "text": "ウォレット情報",
+        "slug": "wallet-info"
+      },
+      {
+        "level": 3,
+        "text": "リクエストパラメータ",
+        "slug": "request-parameters-1"
+      },
+      {
+        "level": 3,
+        "text": "レスポンス例",
+        "slug": "response-example-1"
+      },
+      {
+        "level": 2,
+        "text": "ウォレット一覧",
+        "slug": "wallet-list"
+      },
+      {
+        "level": 3,
+        "text": "リクエストパラメータ",
+        "slug": "request-parameters-2"
+      },
+      {
+        "level": 3,
+        "text": "レスポンス例",
+        "slug": "response-example-2"
+      },
+      {
+        "level": 2,
+        "text": "ウォレットの有効化／無効化",
+        "slug": "enable--disable-wallet"
+      },
+      {
+        "level": 3,
+        "text": "リクエスト",
+        "slug": "request"
+      },
+      {
+        "level": 3,
+        "text": "レスポンス例",
+        "slug": "response-example-3"
+      },
+      {
+        "level": 2,
+        "text": "ウォレットのトランザクション",
+        "slug": "wallet-transactions"
+      },
+      {
+        "level": 3,
+        "text": "リクエストパラメータ",
+        "slug": "request-parameters-3"
+      },
+      {
+        "level": 3,
+        "text": "レスポンス例",
+        "slug": "response-example-4"
+      },
+      {
+        "level": 2,
+        "text": "固定ウォレットの Webhook",
+        "slug": "static-wallet-webhooks"
+      },
+      {
+        "level": 3,
+        "text": "Webhook ペイロード",
+        "slug": "webhook-payload"
+      },
+      {
+        "level": 3,
+        "text": "フィールドリファレンス",
+        "slug": "field-reference"
+      },
+      {
+        "level": 2,
+        "text": "ベストプラクティス",
+        "slug": "best-practices"
+      },
+      {
+        "level": 2,
+        "text": "ライフサイクルと冪等性",
+        "slug": "lifecycle-and-idempotency"
+      },
+      {
+        "level": 2,
+        "text": "有効化および無効化の意味",
+        "slug": "enable-and-disable-semantics"
+      },
+      {
+        "level": 2,
+        "text": "静的ウォレットのエッジケース",
+        "slug": "static-wallet-edge-cases"
+      },
+      {
+        "level": 2,
+        "text": "照合モデル",
+        "slug": "reconciliation-model"
+      }
+    ],
+    "markdown": "固定ウォレットは、暗号資産の支払いを受け取るための永続的なアドレスです。特定の `order_id` にリンクされ、`project_id + order_id + currency + network` の組み合わせで一意になります。\n\n固定ウォレットの用途：\n\n- 同一ユーザーからの繰り返し入金\n- ユーザープロフィールに表示される長期的な支払いアドレス\n- ユーザーごとに安定したアドレスを必要とする大量入金フロー\n\n## 固定ウォレットを作成する\n\n`POST /v1/static-wallet`\n\n### リクエストパラメータ\n\n| Field | Type | Required | Description |\n|-------|------|----------|-------------|\n| `currency` | string | yes | 暗号資産（USDT、BTC、ETH など） |\n| `network` | string | yes | ネットワークコード |\n| `order_id` | string | yes | 注文／ユーザー ID（最大 255 文字） |\n| `description` | string \\| null | no | 任意の説明。最大 500 文字。例：`#client1`。 [取引の説明](/api/general#transaction-description). |\n| `label` | string | no | ウォレットラベル（最大 255 文字） |\n| `url_callback` | string | yes | Webhook 通知の URL |\n| `invite_code` | string | no | 紹介コード |\n\n### リクエスト例\n\n```json\n{\n  \"currency\": \"USDT\",\n  \"network\": \"TRX-TRC20\",\n  \"order_id\": \"USER-123\",\n  \"description\": \"#client1\",\n  \"label\": \"User deposit #123\",\n  \"url_callback\": \"https://your-site.com/webhook/static\"\n}\n```\n\n### レスポンス例\n\n```json\n{\n  \"state\": 0,\n  \"result\": {\n    \"uuid\": \"019b2265-34d8-7001-a230-8f97de90d481\",\n    \"address\": \"TXYZabc123...\",\n    \"currency\": \"USDT\",\n    \"network\": \"TRX-TRC20\",\n    \"label\": \"User deposit #123\",\n    \"order_id\": \"USER-123\",\n    \"description\": \"#client1\",\n    \"status\": \"active\",\n    \"url\": \"https://go.2328.io/static/019b2265-34d8-7001-a230-8f97de90d481\",\n    \"created_at\": \"2026-01-20T12:00:00Z\",\n    \"qr\": \"data:image/png;base64,iVBORw0...\"\n  }\n}\n```\n\n> **INFO:** `description` — 保存された説明または `null`。以下の認証済みエンドポイントが返します。 [取引の説明](/api/general#transaction-description).\n> \n> `POST /v1/static-wallet`; `POST /v1/static-wallet/info`; `POST /v1/static-wallet/list`; `POST /v1/static-wallet/transactions`.\n\n## ウォレット情報\n\n`uuid` または `address` で固定ウォレット情報を取得します。\n\n`POST /v1/static-wallet/info`\n\n### リクエストパラメータ\n\n| Field | Type | Required | Description |\n|-------|------|----------|-------------|\n| `uuid` | string | yes* | 固定ウォレット UUID |\n| `address` | string | yes* | ブロックチェーンウォレットアドレス |\n\n> **INFO:** `uuid` または `address` のいずれかが必須です。\n\n### レスポンス例\n\n```json\n{\n  \"state\": 0,\n  \"result\": {\n    \"uuid\": \"019b2265-34d8-7001-a230-8f97de90d481\",\n    \"description\": \"#client1\",\n    \"address\": \"TXYZabc123...\",\n    \"currency\": \"USDT\",\n    \"network\": \"TRX-TRC20\",\n    \"status\": \"active\",\n    \"total_received\": \"1250.50\",\n    \"transactions_count\": 3,\n    \"created_at\": \"2026-01-20T12:00:00Z\",\n    \"qr\": \"data:image/png;base64,iVBORw0...\"\n  }\n}\n```\n\n- `total_received` — このウォレットで受け取ったすべての入金の合計（`currency` 単位）。\n- `transactions_count` — これまでに受け取った入金回数。\n- `qr` — 入金アドレスの Base64 エンコード QR の data URI（固定ウォレットでは常に存在し、アドレスは作成時に割り当てられます）。\n\n## ウォレット一覧\n\n`POST /v1/static-wallet/list`\n\n### リクエストパラメータ\n\n| Field | Type | Required | Description |\n|-------|------|----------|-------------|\n| `status` | string | no | ステータスでフィルタ（`active`、`inactive`） |\n| `currency` | string | no | 通貨でフィルタ |\n| `network` | string | no | ネットワークでフィルタ |\n| `order_id` | string | no | order_id でフィルタ |\n| `page` | int | no | ページ番号（デフォルト：1） |\n| `per_page` | int | no | 1 ページあたりの件数（デフォルト：20、最大：100） |\n\n### レスポンス例\n\n```json\n{\n  \"state\": 0,\n  \"result\": {\n    \"items\": [\n      {\n        \"uuid\": \"019b2265-...\",\n        \"description\": \"#client1\",\n        \"address\": \"TXYZabc123...\",\n        \"currency\": \"USDT\",\n        \"network\": \"TRX-TRC20\",\n        \"status\": \"active\",\n        \"total_received\": \"1250.50\",\n        \"transactions_count\": 3\n      }\n    ],\n    \"paginate\": {\n      \"count\": 1,\n      \"current_page\": 1,\n      \"per_page\": 20,\n      \"total\": 1,\n      \"total_pages\": 1,\n      \"has_more\": false\n    }\n  }\n}\n```\n\n## ウォレットの有効化／無効化\n\n固定ウォレットが新規支払いを受け付けるかどうかを切り替えます。\n\n`POST /v1/static-wallet/disable`\n\n`POST /v1/static-wallet/enable`\n\n### リクエスト\n\n両方のエンドポイントは単一のパラメータを受け取ります：\n\n```json\n{\n  \"uuid\": \"019b2265-34d8-7001-a230-8f97de90d481\"\n}\n```\n\n### レスポンス例\n\n```json\n{\n  \"state\": 0,\n  \"result\": {\n    \"uuid\": \"019b2265-34d8-7001-a230-8f97de90d481\",\n    \"status\": \"inactive\",\n    \"message\": \"Static wallet disabled successfully\"\n  }\n}\n```\n\n`enable` の場合、`status` は `\"active\"` になり、`message` は `\"Static wallet enabled successfully\"` となります。\n\n## ウォレットのトランザクション\n\n固定ウォレットで受け取ったすべての入金の一覧を取得します。\n\n`POST /v1/static-wallet/transactions`\n\n### リクエストパラメータ\n\n| Field | Type | Required | Description |\n|-------|------|----------|-------------|\n| `uuid` | string | yes | 固定ウォレット UUID |\n| `date_from` | date | no | 開始日（YYYY-MM-DD） |\n| `date_to` | date | no | 終了日（YYYY-MM-DD） |\n| `page` | int | no | ページ番号（デフォルト：1） |\n| `per_page` | int | no | 1 ページあたりの件数（デフォルト：15、最大：5000） |\n\n### レスポンス例\n\n```json\n{\n  \"state\": 0,\n  \"result\": {\n    \"items\": [\n      {\n        \"uuid\": \"abc123-def456-...\",\n        \"order_id\": \"USER-123\",\n        \"description\": \"#client1\",\n        \"amount\": \"100.00\",\n        \"currency\": \"USDT\",\n        \"payment_status\": \"paid\",\n        \"txid\": \"0xabc123def456...\",\n        \"fee_amount\": \"3.00\",\n        \"net_amount\": \"97.00\",\n        \"created_at\": \"2026-01-20T15:30:00Z\"\n      }\n    ],\n    \"paginate\": {\n      \"count\": 1,\n      \"hasPages\": true,\n      \"perPage\": 15,\n      \"page\": 1\n    }\n  }\n}\n```\n\n- `fee_amount` — この入金から差し引かれたプラットフォーム手数料（`currency` 単位）。\n- `net_amount` — 手数料控除後にマーチャント残高にクレジットされた金額。\n\n## 固定ウォレットの Webhook\n\n固定ウォレットで支払いが受領されると、システムが `url_callback` に Webhook を送信します。\n\n> **WARNING:** 固定ウォレットの Webhook 形式は、通常の支払い Webhook と異なります。特に、固定ウォレットの Webhook には `merchant_amount` フィールドが含まれており、クレジット計算にはこれを使用してください。\n\n### Webhook ペイロード\n\n```json\n{\n  \"uuid\": \"a28b293f-5c76-4053-8062-ae9ca4ab784b\",\n  \"order_id\": \"USER-7666308594\",\n  \"amount\": \"10.00000000\",\n  \"currency\": \"USDT\",\n  \"amount_usd\": \"10.00000000\",\n  \"exchange_rate\": \"1.00000000\",\n  \"payer_currency\": \"USDT\",\n  \"payer_amount\": \"10.00000000\",\n  \"network\": \"TRX-TRC20\",\n  \"address\": \"TMU9Tgpchvgbywkbj5SdC8KJS73t5m3M7G\",\n  \"payment_status\": \"paid\",\n  \"txid\": \"8369ede26a0da05b1bae154b4bb4072eb2453db30ba86b21831902670929454f\",\n  \"tx_explorer_url\": \"https://tronscan.org/#/transaction/8369ede26a0da05b1bae154b4bb4072eb2453db30ba86b21831902670929454f\",\n  \"payment_amount\": \"10.00000000\",\n  \"merchant_amount\": \"9.920000000000000000\",\n  \"created_at\": \"2026-05-09T16:13:04+03:00\",\n  \"confirmations\": {\n    \"current\": 20,\n    \"required\": 20\n  },\n  \"sign\": \"dd958d1405febce670a9a196e9141784b9f2a5f39cd6d1832d6f3f68d0de1e10\"\n}\n```\n\n> **INFO:** 固定ウォレットの Webhook には `url` および `expires_at` は **含まれません**（アドレスが永続的でセッションではないため）。`exchange_rate` および `created_at` は **含まれます**。\n> \n> Webhook に `description` は含まれません。\n\n### フィールドリファレンス\n\n| Field | Type | Description |\n|-------|------|-------------|\n| `uuid` | string | この入金のトランザクション（インボイス）UUID |\n| `order_id` | string | 固定ウォレットの `order_id` |\n| `amount` | decimal (8 dp) | 受領した暗号資産の金額 |\n| `currency` | string | 受領した暗号資産（ウォレットの `currency` と一致） |\n| `amount_usd` | decimal (8 dp) | 受領時点の USD 換算額 |\n| `exchange_rate` | decimal | 使用された 暗号資産 / USD レート |\n| `payer_currency` | string | 固定ウォレットでは `currency` と同じ |\n| `payer_amount` | decimal (8 dp) | 固定ウォレットでは `amount` と同じ |\n| `network` | string | ブロックチェーンネットワーク |\n| `address` | string | 固定ウォレットアドレス |\n| `payment_status` | string | ??????????? `paid` ????AML???????????????? `aml_lock` ?????????? |\n| `txid` | string | ブロックチェーントランザクションハッシュ |\n| `tx_explorer_url` | string \\| null | ブロックチェーンエクスプローラーのトランザクション URL。`txid` がない場合、または内部 P2P 送金の場合は `null`。 |\n| `payment_amount` | decimal (8 dp) | `amount` と同じ |\n| `merchant_amount` | decimal (18 dp) | **手数料控除後の金額** — クレジット計算にはこれを使用 |\n| `confirmations` | object (optional) | 確認状況：`current` は現在確認された数、`required` は必要な確認数です。利用できない場合は省略されます。 |\n| `created_at` | string (ISO 8601) | 入金が受領された日時 |\n| `sign` | string (hex) | ペイロードの HMAC-SHA256 署名 |\n\n## ベストプラクティス\n\n- **ユニークな `order_id`** — ユーザーや注文ごとにユニークな `order_id` を使用する\n- **冪等性** — 重複クレジットを避けるため、処理前に `txid` をチェックする\n- **署名の検証** — 資金をクレジットする前に必ず `sign` を検証する\n- **`merchant_amount` を使用する** — クレジットには `payment_amount` ではなく `merchant_amount` を使用する\n\n## ライフサイクルと冪等性\n\n静的ウォレットは再利用可能な入金用IDであり、請求書ではありません。期待される金額も有効期限もありません。1つのアドレスはそのライフタイムの間に任意の数の入金トランザクションを生成できます。\n\n作成は同じマーチャントプロジェクト、`order_id`、`currency`、`network` に対して冪等です：既存のウォレットが返されます。そのタプルを安定させ、返されたウォレットを `uuid` に保存してください；同じ顧客が入金画面を開くたびに新しい `order_id` を使用しないでください。\n\n入金の冪等性はウォレットの冪等性とは異なります：\n\n- `order_id` は再利用可能なウォレット/顧客のマッピングを識別します；\n- ウォレット `uuid` は恒久的なウォレットレコードを識別します；\n- webhook `uuid` は検出された入金トランザクションの1つを識別します;\n- `txid` はオンチェーンの転送を識別し、顧客の内部残高にクレジットするための主要な重複排除キーです。\n\n処理済みのチェーン/ネットワーク/txid の識別子に対してデータベースの一意制約を使用し、顧客の内部残高にクレジットする同じトランザクションで請求します。\n\n## 有効化および無効化の意味\n\nウォレットを無効にすると、アプリケーションがそれをアクティブな入金先として処理するのを防ぎます; これはアドレスやその履歴を消去するものではなく、ユーザーによって既に送信されたブロックチェーン転送を止めることはできません。\n\n> **DANGER:** ユーザーに対して、非アクティブなアドレスに送金された資金が自動的に返金されると伝えないでください。ブロックチェーンの送金は取り消しできません。UIからアドレスを削除した後にのみ無効化し、遅延入金に備えた運用上の回復手順を維持してください。\n\n再有効化は同じウォレットIDおよびアドレスを保持します。ラベルを変更するためだけに新しいアドレスを作成しないでください。ラベルは決済識別子ではありません。\n\n## 静的ウォレットのエッジケース\n\n| 状況 | 正しい取り扱い |\n|-----------|------------------|\n| 重複作成リクエスト | 新しいアドレスを期待するのではなく、返却された既存のウォレットを受け入れ、その永続化されたタプルを確認してください。 |\n| 1つのアドレスへの複数入金 | 各取引ごとに個別のローカル入金行を作成してください `uuid`/`txid`; ウォレット自体を「支払い済み」とマークしないでください。 |\n| ウェブフックの重複 | すでにコミットされたtxidを見つけた後にHTTP 200を返してください; 再度クレジットしないでください。 |\n| 確認遅延またはチェーンの再観察 | 処理を冪等性に保ち、`/v1/static-wallet/transactions`から調整してください。 |\n| 自動変換の最小値未満の入金 | 完了した`convert`ブロックなしでソース通貨のクレジットを期待 |\n| 自動変換成功 | ソース支払い値と対象の`convert`結果を別々に保存 |\n| 間違ったトークンまたは間違ったネットワーク | クレジットを捏造しないでください。証拠を記録し、回復可能性はチェーンごとに異なるため、サポート/回復部門にエスカレーションしてください。 |\n| メモ／タグベースのチェーン | プラットフォームが返すすべての宛先フィールドを表示して検証してください。メモが必要な場合、住所だけでは不十分な場合があります。 |\n| AMLロック | 権限付与されたステータスがコンプライアンスプロセスを通じて解除されるまで、エンドユーザーにクレジットしないでください。 |\n| アドレス表示後にウォレットが無効化される | UIからただちに削除してください。それでも、遅延送金のオペレーショナルアラートは引き続き監視してください。 |\n\n## 照合モデル\n\n定期的なジョブを実行して`/v1/static-wallet/transactions`をページングし、txidで入金をアップサートし、それらの`merchant_amount`、ステータス、および任意のコンバージョン結果を内部台帳と比較します。Webhook配信は照合を迅速にするはずですが、照合は完全に行わなければなりません。"
+  },
+  {
+    "slug": "converts",
+    "locale": "ja",
+    "title": "Convert API",
+    "description": "加盟店残高から直接暗号資産を交換できます — リアルタイムの見積もりを取得し、市場価格で実行します。",
+    "headings": [
+      {
+        "level": 2,
+        "text": "交換レートの取得",
+        "slug": "get-conversion-price"
+      },
+      {
+        "level": 3,
+        "text": "リクエストパラメータ",
+        "slug": "request-parameters"
+      },
+      {
+        "level": 4,
+        "text": "レスポンスフィールド",
+        "slug": "response-fields"
+      },
+      {
+        "level": 2,
+        "text": "交換の実行",
+        "slug": "execute-convert"
+      },
+      {
+        "level": 3,
+        "text": "リクエストパラメータ",
+        "slug": "request-parameters-1"
+      },
+      {
+        "level": 4,
+        "text": "レスポンスフィールド",
+        "slug": "response-fields-1"
+      },
+      {
+        "level": 4,
+        "text": "交換ステータス",
+        "slug": "convert-statuses"
+      },
+      {
+        "level": 2,
+        "text": "エラー",
+        "slug": "errors"
+      },
+      {
+        "level": 2,
+        "text": "受信支払いの自動変換",
+        "slug": "automatic-conversion-of-incoming-payments"
+      },
+      {
+        "level": 3,
+        "text": "自動換算失敗およびフォールバック",
+        "slug": "auto-convert-failure-and-fallback"
+      },
+      {
+        "level": 3,
+        "text": "自動変換受入テスト",
+        "slug": "auto-convert-acceptance-tests"
+      },
+      {
+        "level": 2,
+        "text": "手動変換のエッジケース",
+        "slug": "manual-conversion-edge-cases"
+      }
+    ],
+    "markdown": "Convert API を使うと、加盟店残高が保有する通貨間を現在の市場価格で交換できます — 加盟店ダッシュボードの**スワップ**タブを支えているのと同じエンジンを、バックエンドから直接呼び出せます。\n\n> **WARNING:** Convert のエンドポイントは、[Payment API](/api/payments) のリクエストと同じ**通常の API キー**で署名します — Payout API キーでは**ありません**。実行すると加盟店残高が即座に借方・貸方処理されるため、資金を動かす他のクレデンシャルと同様に慎重に扱ってください。\n\n## 交換レートの取得\n\n現在の市場価格に基づく参考レート（有効レートと結果の金額）を返します。残高の引き落としや確保は一切行われません — 実行前に何度でも呼び出せます。\n\n`POST /v1/convert/price`\n\n### リクエストパラメータ\n\n| フィールド | 型 | 必須 | 説明 | 値 |\n|-----------|-----|------|------|-----|\n| `from_currency` | string | 必須 | 変換元の通貨 | `BTC`, `ETH`, `USDT`, `USDC`, `TRX`, `BNB`, `GRAM`, `SOL`, `POL`, `LTC`, `DASH`, `DOGE`, `ZEC`, `XRP`, `XMR` |\n| `to_currency` | string | 必須 | 変換先の通貨。`from_currency` と異なる必要があります | `USDT`, `USDC`, `BTC`, `ETH`, `TRX`, `BNB`, `GRAM`, `SOL`, `POL`, `LTC`, `DASH`, `DOGE`, `ZEC`, `XRP`, `XMR` |\n| `amount` | decimal | 必須 | 変換する金額。`0` より大きい値 |  |\n| `amount_type` | string | 必須 | `amount` がどちら側を指すか | `from`, `to` |\n\n> **INFO:** `amount_type=from` は `from_currency` をちょうど `amount` 分支払います。`amount_type=to` は `to_currency` をちょうど `amount` 分受け取ります。\n\n**🟢 200 OK** · `application/json`\n\n```json\n{\n  \"state\": 0,\n  \"result\": {\n    \"success\": true,\n    \"from_currency\": \"BTC\",\n    \"to_currency\": \"USDT\",\n    \"amount_type\": \"from\",\n    \"from_amount\": \"0.01000000\",\n    \"to_amount\": \"947.86690000\",\n    \"effective_rate\": \"94786.69000000\",\n    \"from_amount_usd\": \"947.87\",\n    \"to_amount_usd\": \"947.87\"\n  }\n}\n```\n\n#### レスポンスフィールド\n\n| フィールド | 型 | 説明 |\n|-----------|-----|------|\n| `success` | boolean | 見積もりの計算が成功したかどうか |\n| `from_currency` | string | 変換元通貨 |\n| `to_currency` | string | 変換先通貨 |\n| `amount_type` | string | リクエストの `amount_type` をそのまま返す |\n| `from_amount` | string | `from_currency` で引き落とされる予定の金額 |\n| `to_amount` | string | `to_currency` で入金される予定の金額 |\n| `effective_rate` | string | この見積もりに適用されたレート — `from_currency` 1単位あたりの `to_currency`（すでにプラットフォームの価格設定を含む） |\n| `from_amount_usd` | string \\| null | `from_amount` の USD 換算額 |\n| `to_amount_usd` | string \\| null | `to_amount` の USD 換算額 |\n\n- このレートは**あくまで参考値**です — 見積もりから実行までの間に市場価格が変動する可能性があります。\n- この呼び出しでは残高の引き落としや確保は行われません。\n\n> Use your project UUID and the endpoint-appropriate API key from the merchant dashboard.\n\n#### Interactive request: `POST /v1/convert/price`\n  - `from_currency` (enum, required): BTC,ETH,USDT,USDC,TRX,BNB,GRAM,SOL,POL,LTC,DASH,DOGE,ZEC,XRP,XMR\n  - `to_currency` (enum, required): USDT,USDC,BTC,ETH,TRX,BNB,GRAM,SOL,POL,LTC,DASH,DOGE,ZEC,XRP,XMR\n  - `amount` (decimal, required)\n  - `amount_type` (enum, required): from,to\n\n## 交換の実行\n\n現在の市場価格で交換を実行し、加盟店残高を更新します。「レートを確定する」という別ステップはありません — 交換したい金額を指定して直接このエンドポイントを呼び出してください。\n\n`POST /v1/convert`\n\n> **INFO:** **冪等性。** 最初の呼び出しから約1分以内に、まったく同じリクエスト（同じ `from_currency`、`to_currency`、`amount`、`amount_type`）を繰り返すと、新規作成ではなく既存の交換結果が返されます。この時間枠を過ぎると、同一のリクエストは新しい交換として扱われます — タイムアウト時にやみくもに再試行せず、まず前回の呼び出し結果を確認してください。\n\n> **WARNING:** このエンドポイントは呼び出し元ごとに**1分あたり10リクエスト**に制限されています — 呼び出しのたびに実際の残高が動くため、通常の API レート制限より厳しくなっています。\n\n### リクエストパラメータ\n\n| フィールド | 型 | 必須 | 説明 | 値 |\n|-----------|-----|------|------|-----|\n| `from_currency` | string | 必須 | 変換元の通貨 | `BTC`, `ETH`, `USDT`, `USDC`, `TRX`, `BNB`, `GRAM`, `SOL`, `POL`, `LTC`, `DASH`, `DOGE`, `ZEC`, `XRP`, `XMR` |\n| `to_currency` | string | 必須 | 変換先の通貨。`from_currency` と異なる必要があります | `USDT`, `USDC`, `BTC`, `ETH`, `TRX`, `BNB`, `GRAM`, `SOL`, `POL`, `LTC`, `DASH`, `DOGE`, `ZEC`, `XRP`, `XMR` |\n| `amount` | decimal | 必須 | 変換する金額。`0` より大きい値 |  |\n| `amount_type` | string | 必須 | `amount` がどちら側を指すか | `from`, `to` |\n\n**🟢 200 OK** · `application/json`\n\n```json\n{\n  \"state\": 0,\n  \"result\": {\n    \"id\": 12345,\n    \"type\": \"manual\",\n    \"status\": \"completed\",\n    \"from_currency\": \"BTC\",\n    \"to_currency\": \"USDT\",\n    \"from_amount\": \"0.01000000\",\n    \"requested_from_amount\": \"0.01000000\",\n    \"refund_amount\": null,\n    \"to_amount\": \"947.86690000\",\n    \"exchange_rate\": \"94786.69000000\",\n    \"fee_amount\": \"0.00000000\",\n    \"from_amount_usd\": \"947.87\",\n    \"to_amount_usd\": \"947.87\",\n    \"processed_at\": \"2026-01-20T15:30:24Z\",\n    \"created_at\": \"2026-01-20T15:30:22Z\"\n  }\n}\n```\n\n#### レスポンスフィールド\n\n| フィールド | 型 | 説明 |\n|-----------|-----|------|\n| `id` | int | システムが割り当てた交換注文 ID |\n| `type` | string | この API では常に `manual` |\n| `status` | string | 現在のステータス（下記「交換ステータス」を参照） |\n| `from_currency` | string | 変換元通貨 |\n| `to_currency` | string | 変換先通貨 |\n| `from_amount` | string | `from_currency` で引き落とされた金額 |\n| `requested_from_amount` | string \\| null | `amount_type = from` の場合に元々リクエストされた元の金額。`amount_type = to` の場合は `null` |\n| `refund_amount` | string \\| null | 部分約定後にお客様へ返金された、事前引き落とし分の一部。注文が完全に約定した場合は `null` |\n| `to_amount` | string | `to_currency` で入金された金額 |\n| `exchange_rate` | string | この交換に実際に適用されたレート — `from_currency` 1単位あたりの `to_currency`（すでにプラットフォームの価格設定を含む） |\n| `fee_amount` | string | この交換に課されたプラットフォーム手数料。取引の方向によって `from_currency` または `to_currency` で表示され、すでに `exchange_rate` に反映済み — 透明性のために表示 |\n| `from_amount_usd` | string \\| null | `from_amount` の USD 換算額 |\n| `to_amount_usd` | string \\| null | `to_amount` の USD 換算額 |\n| `processed_at` | string (ISO 8601) \\| null | 交換の実行が完了した日時。処理中は `null` |\n| `created_at` | string (ISO 8601) | 交換注文が作成された日時 |\n\n#### 交換ステータス\n\n| ステータス | 説明 |\n|-----------|------|\n| `pending` | 作成済み、まだ市場に送信されていない |\n| `processing` | 残高がロックされ、注文が市場に出された |\n| `completed` | 完全に約定 — `to_amount` が残高に入金済み |\n| `failed` | 実行できなかった — 事前に引き落とされた金額は自動的に返金済み |\n| `partially_completed` | 直接の市場がない通貨ペア（中間通貨経由でルーティング）専用: 最初のステップは完了したが、2番目が失敗。`to_currency` の代わりに中間通貨が入金されるため、そこから改めて交換して本来の目的の通貨に到達してください |\n\n#### Interactive request: `POST /v1/convert`\n  - `from_currency` (enum, required): BTC,ETH,USDT,USDC,TRX,BNB,GRAM,SOL,POL,LTC,DASH,DOGE,ZEC,XRP,XMR\n  - `to_currency` (enum, required): USDT,USDC,BTC,ETH,TRX,BNB,GRAM,SOL,POL,LTC,DASH,DOGE,ZEC,XRP,XMR\n  - `amount` (decimal, required)\n  - `amount_type` (enum, required): from,to\n\n## エラー\n\n失敗した場合、レスポンスには `state: 1` と `error_code` が含まれます —  `/v1/convert/price` と `/v1/convert` で共通:\n\n**🔴 422 / 400** · `application/json`\n\n```json\n{\n  \"state\": 1,\n  \"error_code\": \"amount_too_small\",\n  \"errors\": {\n    \"amount\": \"Amount is too small for this conversion. Please increase the amount and try again.\"\n  }\n}\n```\n\n| `error_code` | HTTP ステータス | 説明 |\n|--------------|-----------------|------|\n| `validation_failed` | 422 | パラメータが不正または不足している、あるいはビジネスルールにより拒否された（例: 残高不足）— 詳細は `errors` フィールドを参照 |\n| `amount_too_small` | 422 | `amount` がこの通貨ペアの最小取引可能サイズを下回っている |\n| `convert_unavailable` | 400 | 現時点で交換を実行できなかった（市場データが取得できない、または2つの通貨間にルートがない）— しばらくしてから再試行してください |\n| `internal_error` | 400 | リクエスト処理中に予期しないサーバー内部エラーが発生した |\n\n## 受信支払いの自動変換\n\n自動変換は、受信請求書およびスタティックウォレットクレジットのためのプロジェクト設定です。これは `/v1/payment` にフィールドを追加することで設定するのではなく、マーチャントダッシュボードで設定されます。各ルールは、1つ以上のソース通貨と1つのターゲット通貨を選択します。\n\n変換が完了すると、支払い情報およびマーチャントのWebhookには以下の情報が含まれる場合があります：\n\n```json\n{\n  \"payment_amount\": \"0.14800000\",\n  \"merchant_amount\": \"0.146520000000000000\",\n  \"payer_currency\": \"XMR\",\n  \"convert\": {\n    \"to_currency\": \"USDT\",\n    \"rate\": \"323.21000000\",\n    \"amount\": \"47.262015740000000000\"\n  }\n}\n```\n\n金額のドメインは意図的に分けられています：\n\n- `payment_amount` — ソース支払い通貨でオンチェーンで検出されたもの;\n- `merchant_amount` — 変換前にマーチャントに帰属する純ソース金額;\n- `convert.amount` — `convert.to_currency` にクレジットされた金額;\n- `convert.rate` — 実行された換算レートであり、ローカルで再計算すべき価格ではありません。\n\n> **WARNING:** `convert` の欠如には意味があります：換算が完了していない可能性がある、当該ソースに対して設定されていない可能性がある、またはソース通貨でのクレジットにフォールバックした可能性があります。`/exchange-rates` や公的な市場価格から目標金額を勝手に作成してはいけません。\n\n### 自動換算失敗およびフォールバック\n\n換算はブロックチェーン支払いの受領の下流で行われます。市場の可用性、最小注文サイズ、精度の制限、取引所のタイムアウト、実行可能な流動性の不足が、換算を遅延または妨げることがあります。\n\n- グローバル／プロジェクトの最小値未満の入金は換算パイプラインをバイパスし、ソース通貨をクレジットします。\n- 一時的な失敗は非同期でリトライすることができます。\n- 大きなまたは取引不可能な預金は、リトライポリシーが尽きた後、元の通貨でのクレジットに戻ることがあります。\n- したがって、目的の通貨換算が行われなかった場合でも、支払いは有効であり得ます。\n\n統合ではまず検証済みの支払いを永続化し、その後、支払い情報、任意の`convert`ブロック、ならびに加盟店残高から実際にクレジットされた通貨を照合する必要があります。自身の分析や通知システムを待っている間に、支払いウェブフックの確認をブロックしてはいけません。\n\n### 自動変換受入テスト\n\n少なくとも次の項目をテストしてください：成功した直接変換、ブリッジ／マルチホップ変換、最小値以下のダスト、一時的な再試行、ソース通貨へのフォールバック、支払い不足、過剰支払い、重複ウェブフック、`convert`の欠落、および曖昧なタイムアウト後の照合。\n\n## 手動変換のエッジケース\n\n- `/v1/convert/price`は参考用のプレビューです。市場の動きにより実行結果が変わる可能性があります。\n- `amount_type: from`はソース側のリクエストを修正し、`amount_type: to`はターゲット側の金額をリクエストします。確認UIを表示する際に意味を入れ替えないでください。\n- 直接取引のない通貨ペアは、仲介通貨を経由してルーティングできます。一方の取引だけが完了した場合、`partially_completed`は中間クレジットを報告します。\n- 実行呼び出しがタイムアウトした場合は、再試行する前に調整してください。HTTPレスポンスが失われても、成行注文は実行される可能性があります。\n- `failed`はローカルの補償残高エントリを適用する権限としてではなく、調整すべき状態として扱ってください。プラットフォームが借方/返金の会計を管理します。"
+  },
+  {
+    "slug": "directions",
+    "locale": "ja",
+    "title": "Directions",
+    "description": "Retrieve the list of available deposit and withdrawal directions with their current statuses and fees.",
+    "headings": [
+      {
+        "level": 2,
+        "text": "List directions",
+        "slug": "list-directions"
+      },
+      {
+        "level": 3,
+        "text": "Request example",
+        "slug": "request-example"
+      },
+      {
+        "level": 3,
+        "text": "Response example",
+        "slug": "response-example"
+      },
+      {
+        "level": 3,
+        "text": "Response fields",
+        "slug": "response-fields"
+      },
+      {
+        "level": 3,
+        "text": "Direction statuses",
+        "slug": "direction-statuses"
+      },
+      {
+        "level": 3,
+        "text": "Withdrawal fee types",
+        "slug": "withdrawal-fee-types"
+      }
+    ],
+    "markdown": "The endpoint returns all supported currency + network pairs with their current statuses, limits, and estimated withdrawal fees. Use it to dynamically build a currency selector UI and show users the withdrawal cost upfront.\n\n## List directions\n\n`GET /v1/directions`\n\nNo authentication is required beyond the standard project signature. For a GET request, sign an empty body:\n`hash_hmac('sha256', base64_encode(''), $apiKey)`\n\n> **INFO:** Sign the request with an empty body:\n> `hash_hmac('sha256', base64_encode(''), $apiKey)`\n\n### Request example\n\n```bash\ncurl -X GET https://api.2328.io/api/v1/directions \\\n  -H \"project: YOUR_PROJECT_UUID\" \\\n  -H \"sign: YOUR_HMAC_SIGNATURE\"\n```\n\n### Response example\n\n```json\n{\n  \"state\": 0,\n  \"result\": [\n    {\n      \"network\": \"Tron\",\n      \"currency\": \"USDT\",\n      \"deposit_status\": \"active\",\n      \"withdrawal_status\": \"active\",\n      \"min_deposit\": \"1.000000000000000000\",\n      \"max_deposit\": \"50000.000000000000000000\",\n      \"min_withdrawal\": \"5.000000000000000000\",\n      \"max_withdrawal\": \"50000.000000000000000000\",\n      \"deposit_fee_percent\": \"1.00\",\n      \"withdrawal_fee\": \"2.500000000000000000\",\n      \"withdrawal_fee_type\": \"fixed\"\n    },\n    {\n      \"network\": \"Bitcoin\",\n      \"currency\": \"BTC\",\n      \"deposit_status\": \"inactive\",\n      \"withdrawal_status\": \"active\",\n      \"min_deposit\": \"0.000100000000000000\",\n      \"max_deposit\": \"2.000000000000000000\",\n      \"min_withdrawal\": \"0.000100000000000000\",\n      \"max_withdrawal\": \"2.000000000000000000\",\n      \"deposit_fee_percent\": \"1.00\",\n      \"withdrawal_fee\": null,\n      \"withdrawal_fee_type\": \"estimated\"\n    }\n  ]\n}\n```\n\n### Response fields\n\n| Field | Type | Description |\n|-------|------|-------------|\n| `network` | string | Network name (e.g. `Tron`, `Bitcoin`, `Ethereum`) |\n| `currency` | string | Currency code (e.g. `USDT`, `BTC`, `ETH`) |\n| `deposit_status` | string | Deposit availability status (see below) |\n| `withdrawal_status` | string | Withdrawal availability status (see below) |\n| `min_deposit` | string \\| null | Minimum deposit amount. `null` — no limit |\n| `max_deposit` | string \\| null | Maximum deposit amount. `null` — no limit |\n| `min_withdrawal` | string \\| null | Minimum withdrawal amount. `null` — no limit |\n| `max_withdrawal` | string \\| null | Maximum withdrawal amount. `null` — no limit |\n| `deposit_fee_percent` | string | Effective deposit fee percentage for the authorized project and this direction. For example, `1.00` means 1% |\n| `withdrawal_fee` | string \\| null | Estimated withdrawal fee in the direction's currency. `null` — not available yet |\n| `withdrawal_fee_type` | string | Fee type: `fixed`, `estimated`, or `unknown` (see below) |\n\n### Direction statuses\n\n| Status | Description |\n|--------|-------------|\n| `active` | Direction is fully operational |\n| `inactive` | Temporarily unavailable (maintenance) |\n| `disabled` | Not supported |\n\n> **WARNING:** If `deposit_status` or `withdrawal_status` is anything other than `active`, the corresponding operation will be rejected with a [`direction_disabled`](#direction-disabled-error) error. Use this endpoint to hide unavailable directions in your UI before the user attempts an operation.\n\n### Withdrawal fee types\n\n| Type | Description |\n|------|-------------|\n| `fixed` | Fixed fee amount in the `withdrawal_fee` field |\n| `estimated` | Estimated fee based on the current network fee. The final amount may differ slightly — use [`/v1/payout/calc`](/api/payouts#calculate-payout) for a precise quote |\n| `unknown` | No fee configured for this direction |"
+  },
+  {
+    "slug": "balance",
+    "locale": "ja",
+    "title": "残高",
+    "description": "通貨ごとの残高を含むマーチャントアカウントのリストを取得します。",
+    "headings": [
+      {
+        "level": 2,
+        "text": "残高を取得する",
+        "slug": "get-balance"
+      },
+      {
+        "level": 3,
+        "text": "レスポンスフィールド",
+        "slug": "response-fields"
+      },
+      {
+        "level": 3,
+        "text": "レスポンス例",
+        "slug": "response-example"
+      }
+    ],
+    "markdown": "Balance エンドポイントは、プロジェクト内のすべてのマーチャントアカウントとその利用可能残高、USD 換算額、ロック中の金額を返します。\n\n## 残高を取得する\n\nマーチャントアカウントのリストを返します。リクエストはボディを取らず、署名は空文字列に対して計算されます。\n\n### レスポンスフィールド\n\n`result` 内の各アカウントには以下が含まれます：\n\n| Field | Type | Description |\n|-------|------|-------------|\n| `uuid` | string | アカウント UUID |\n| `status` | string | アカウントステータス（`active`、`disabled`） |\n| `currency_code` | string | アカウントの通貨 |\n| `balance` | decimal | 利用可能残高 |\n| `balance_usd` | decimal | 利用可能残高（USD 換算） |\n| `locked_balance` | decimal | AML によりロックされている金額 |\n\n### レスポンス例\n\n```json\n{\n  \"state\": 0,\n  \"result\": [\n    {\n      \"uuid\": \"abc123-def456-...\",\n      \"status\": \"active\",\n      \"currency_code\": \"USDT\",\n      \"balance\": \"1250.50\",\n      \"balance_usd\": \"1250.50\",\n      \"locked_balance\": \"0.00\"\n    },\n    {\n      \"uuid\": \"def456-abc789-...\",\n      \"status\": \"active\",\n      \"currency_code\": \"BTC\",\n      \"balance\": \"0.01320000\",\n      \"balance_usd\": \"1251.20\",\n      \"locked_balance\": \"0.00000000\"\n    }\n  ]\n}\n```\n\n> Use your project UUID and the endpoint-appropriate API key from the merchant dashboard.\n\n#### Interactive request: `GET /v1/balance`"
+  },
+  {
+    "slug": "exchange-rates",
+    "locale": "ja",
+    "title": "為替レート",
+    "description": "法定通貨と暗号資産間の現在の為替レートを取得するパブリックエンドポイント。",
+    "headings": [
+      {
+        "level": 2,
+        "text": "為替レートを取得する",
+        "slug": "get-exchange-rates"
+      },
+      {
+        "level": 3,
+        "text": "レスポンス例",
+        "slug": "response-example"
+      },
+      {
+        "level": 3,
+        "text": "結果の読み方",
+        "slug": "how-to-read-the-result"
+      },
+      {
+        "level": 2,
+        "text": "PHP の例",
+        "slug": "php-example"
+      },
+      {
+        "level": 2,
+        "text": "cURL の例",
+        "slug": "curl-example"
+      },
+      {
+        "level": 2,
+        "text": "Crypto pair prices",
+        "slug": "crypto-pair-prices"
+      },
+      {
+        "level": 3,
+        "text": "Response example",
+        "slug": "prices-response-example"
+      },
+      {
+        "level": 3,
+        "text": "Response fields",
+        "slug": "prices-response-fields"
+      },
+      {
+        "level": 3,
+        "text": "cURL example",
+        "slug": "prices-curl-example"
+      }
+    ],
+    "markdown": "為替レートエンドポイントは、サポートされているすべての通貨 — 法定通貨（USD、EUR、RUB など）と暗号資産（BTC、ETH、USDT など） — の間の現在の為替レートを行列形式で返します。\n\n> **INFO:** これは **パブリックエンドポイント** です。認証は不要で、`project` または `sign` ヘッダーを必要としません。\n\n## 為替レートを取得する\n\n`GET /v1/exchange-rates`\n\n### レスポンス例\n\n```json\n{\n  \"state\": 0,\n  \"result\": {\n    \"USD\": {\n      \"USD\": \"1.00000000\",\n      \"EUR\": \"0.86090000\",\n      \"RUB\": \"78.32190000\",\n      \"BTC\": \"0.00001055\",\n      \"USDT\": \"1.00000000\"\n    },\n    \"BTC\": {\n      \"USD\": \"94786.69000000\",\n      \"EUR\": \"81589.12000000\",\n      \"ETH\": \"29.02345678\",\n      \"USDT\": \"94786.69000000\"\n    }\n  }\n}\n```\n\n### 結果の読み方\n\nレスポンスはネストされたオブジェクトです。`result[FROM][TO]` は `FROM` 1 単位を `TO` に換算した為替レートです。\n\n- `result[\"USD\"][\"RUB\"] = 78.32` は 1 USD = 78.32 RUB を意味します\n- `result[\"BTC\"][\"USD\"] = 94786.69` は 1 BTC = $94,786.69 を意味します\n\n## PHP の例\n\n```php\n<?php\n$ch = curl_init('https://api.2328.io/api/v1/exchange-rates');\ncurl_setopt_array($ch, [ CURLOPT_RETURNTRANSFER => true ]);\n\n$response = json_decode(curl_exec($ch), true);\n\nif ($response['state'] === 0) {\n    $rates = $response['result'];\n    $rubAmount = bcmul(100, $rates['USD']['RUB'], 2);\n    echo \"100 USD = {$rubAmount} RUB\\n\";\n}\n```\n\n## cURL の例\n\n```bash\ncurl https://api.2328.io/api/v1/exchange-rates\n```\n\n> **WARNING:** レートは頻繁に更新されますが、取引のために保証されるものではありません。スリッページを最小化するため、決済または出金を作成する直前に必ずレートを再取得してください。\n\n## Crypto pair prices\n\n`GET /v1/prices`\n\nPublic price feed for cryptocurrency pairs. No authentication required.\n\nReturns all supported pairs — direct coin→USDT pairs and synthetic cross-pairs via USDT (e.g. TRX→TON). Price already includes the platform markup.\n\n### Response example\n\n```json\n[\n  {\"from\": \"BTC\",  \"to\": \"USDT\", \"price\": \"105234.5\"},\n  {\"from\": \"ETH\",  \"to\": \"USDT\", \"price\": \"3812.08\"},\n  {\"from\": \"USDT\", \"to\": \"USDC\", \"price\": \"1.0012\"},\n  {\"from\": \"TRX\",  \"to\": \"TON\",  \"price\": \"0.000834\"}\n]\n```\n\n### Response fields\n\n| Field | Type | Description |\n|-------|------|-------------|\n| `from` | string | Source currency |\n| `to` | string | Target currency |\n| `price` | string | Rate: how many `to` units per 1 `from` unit |\n\n### cURL example\n\n```bash\ncurl https://api.2328.io/api/v1/prices\n```"
+  }
+]
