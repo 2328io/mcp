@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
+import { McpServer, type ToolAnnotations } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { Payments2328Client } from "../api/client.js";
 import type { Config } from "../config.js";
+import { publicDocsMcpUrl } from "../config.js";
 import type { ConvertInput, PayoutInput, Principal } from "../domain.js";
 import { AuthorizationError, UpstreamError, requireScope } from "../domain.js";
 import type { Logger } from "../logger.js";
@@ -37,7 +37,7 @@ const inviteCode = z.string().min(1).max(255);
 const percentage = z.string().regex(/^(?:0|[1-9]\d?)(?:\.\d{1,8})?$|^100(?:\.0{1,8})?$/u);
 const markup = z.string().regex(/^-?(?:0|[1-9]\d?)(?:\.\d{1,8})?$|^100(?:\.0{1,8})?$/u)
   .refine((value) => Number(value) >= -99 && Number(value) <= 100, "Use a value from -99 to 100");
-const toolOutputSchema = { data: z.unknown() };
+const toolOutputSchema = z.object({ data: z.unknown() });
 
 class ToolInputError extends Error {}
 
@@ -103,19 +103,8 @@ export function createMcpServer(
   }, (uri) => ({ contents: [{
     uri: uri.toString(),
     mimeType: "text/markdown",
-    text: `# Approved scopes\n\n${[...principal.scopes].sort().map((scope) => `- \`${scope}\``).join("\n")}\n\nCanonical API documentation: https://doc.2328.io/llms.txt\n`,
+    text: `# Approved scopes\n\n${[...principal.scopes].sort().map((scope) => `- \`${scope}\``).join("\n")}\n\nCanonical API documentation: ${config.DOCS_SITE_URL.replace(/\/$/u, "")}/llms.txt\nPublic documentation MCP: ${publicDocsMcpUrl(config)}\n`,
   }] }));
-  const registerTypedTool = server.registerTool.bind(server) as unknown as <T extends z.ZodRawShape>(
-    name: string,
-    definition: {
-      title?: string;
-      description?: string;
-      inputSchema: T;
-      outputSchema?: typeof toolOutputSchema;
-      annotations?: ToolAnnotations;
-    },
-    handler: (input: z.infer<z.ZodObject<T>>) => Promise<ReturnType<typeof result> | ReturnType<typeof failure>>,
-  ) => void;
 
   const tool = <T extends z.ZodRawShape>(
     name: string,
@@ -129,7 +118,13 @@ export function createMcpServer(
     handler: (input: z.infer<z.ZodObject<T>>) => Promise<unknown>,
   ) => {
     if (!principal.scopes.has(scope)) return;
-    registerTypedTool(name, { ...definition, outputSchema: toolOutputSchema }, async (input) => {
+    server.registerTool(name, {
+      ...(definition.title ? { title: definition.title } : {}),
+      ...(definition.description ? { description: definition.description } : {}),
+      ...(definition.annotations ? { annotations: definition.annotations } : {}),
+      inputSchema: z.object(definition.inputSchema),
+      outputSchema: toolOutputSchema,
+    }, async (input) => {
       try {
         requireScope(principal, scope);
         return result(await handler(input));
@@ -146,7 +141,12 @@ export function createMcpServer(
     handler: () => Promise<unknown>,
   ) => {
     if (!principal.scopes.has(scope)) return;
-    server.registerTool(name, { ...definition, outputSchema: toolOutputSchema }, async () => {
+    server.registerTool(name, {
+      ...(definition.title ? { title: definition.title } : {}),
+      ...(definition.description ? { description: definition.description } : {}),
+      ...(definition.annotations ? { annotations: definition.annotations } : {}),
+      outputSchema: toolOutputSchema,
+    }, async () => {
       try {
         requireScope(principal, scope);
         return result(await handler());

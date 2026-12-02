@@ -1,0 +1,73 @@
+{
+  "defaultLocale": "en",
+  "locales": [
+    "en",
+    "zh",
+    "es",
+    "pt",
+    "ru",
+    "ar",
+    "fr",
+    "de",
+    "ja",
+    "tr",
+    "it",
+    "pl",
+    "uk",
+    "ko",
+    "nl",
+    "sv",
+    "id",
+    "th",
+    "vi",
+    "hi"
+  ],
+  "sections": [
+    {
+      "title": "Introduction",
+      "slugs": [
+        "general",
+        "authentication",
+        "references",
+        "webhooks",
+        "ai-integration"
+      ]
+    },
+    {
+      "title": "Payments and Payouts",
+      "slugs": [
+        "payments",
+        "payouts",
+        "static-wallets"
+      ]
+    },
+    {
+      "title": "Converts",
+      "slugs": [
+        "converts"
+      ]
+    },
+    {
+      "title": "Info",
+      "slugs": [
+        "directions",
+        "balance",
+        "exchange-rates"
+      ]
+    }
+  ],
+  "slugs": [
+    "general",
+    "authentication",
+    "references",
+    "webhooks",
+    "ai-integration",
+    "payments",
+    "payouts",
+    "static-wallets",
+    "converts",
+    "directions",
+    "balance",
+    "exchange-rates"
+  ]
+}

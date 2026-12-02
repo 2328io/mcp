@@ -1,6 +1,6 @@
 # 2328 API coverage
 
-This matrix is checked against the live documentation index at `https://doc.2328.io/llms.txt` and the current merchant API routes. It distinguishes an intentionally safe agent interface from raw upstream capabilities.
+This matrix is checked against the live documentation index at `https://2328.io/llms.txt` and the current merchant API routes. It distinguishes an intentionally safe agent interface from raw upstream capabilities.
 
 | Upstream operation | Authentication | MCP tool | Notes |
 |---|---|---|---|

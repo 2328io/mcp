@@ -76,7 +76,20 @@ try {
     throw new Error("Hosted security headers are missing");
   }
 
-  console.log("Hosted smoke passed: health, readiness, discovery, Redis refresh state, OAuth registration");
+  const docsMcp = await fetch(`${origin}/doc`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      accept: "application/json, text/event-stream",
+    },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }),
+  });
+  const docsBody = await docsMcp.json() as { result?: { tools?: { name: string }[] } };
+  if (!docsMcp.ok || docsMcp.headers.get("access-control-allow-origin") !== "*" || !docsBody.result?.tools?.some((tool) => tool.name === "search_docs")) {
+    throw new Error("Hosted public documentation MCP check failed");
+  }
+
+  console.log("Hosted smoke passed: health, readiness, discovery, Redis refresh state, OAuth registration, public /doc MCP");
 } finally {
   child.kill("SIGTERM");
   await Promise.race([child.exited, Bun.sleep(3_000)]);

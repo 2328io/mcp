@@ -13,8 +13,9 @@ flowchart LR
 
 ## Runtime paths
 
-- Remote: Streamable HTTP at `/mcp`, stateless JSON responses, OAuth protected-resource discovery.
-- Local MCP: `2328 --mcp` over stdio, with credentials resolved from the environment or an OS-backed profile.
+- Remote wallet MCP: Streamable HTTP at `/mcp`, stateless JSON responses, OAuth protected-resource discovery.
+- Remote documentation MCP: public read-only Streamable HTTP at `/doc` (`DOCS_MCP_PATH`), stateless JSON responses, no OAuth required, backed by the bundled documentation corpus in `data/docs/`.
+- Local MCP: `2328 --mcp` over stdio (wallet, with credentials resolved from the environment or an OS-backed profile) and `2328 --docs-mcp` over stdio (public documentation, no credentials required).
 - Interactive CLI: `2328` exposes payments, payouts, static wallets, conversions and market/account views without involving an LLM.
 - 2328 API: exact-body HMAC SHA-256 using the ordinary project key or the separate payout key.
 

@@ -1,6 +1,6 @@
 import { describe, expect, mock, test } from "bun:test";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { Client } from "@modelcontextprotocol/client";
+import { InMemoryTransport } from "@modelcontextprotocol/server";
 import type { Principal } from "../src/domain.js";
 import { createLogger } from "../src/logger.js";
 import { createMcpServer } from "../src/mcp/server.js";

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { loadConfig, publicMcpUrl } from "../src/config.js";
+import { loadConfig, publicDocsMcpUrl, publicMcpUrl } from "../src/config.js";
 
 describe("configuration", () => {
   test("rejects an HTTP deployment without Redis and encryption", () => {
@@ -29,6 +29,27 @@ describe("configuration", () => {
     });
     expect(config.TRANSPORT).toBe("stdio");
     expect(publicMcpUrl(config)).toBe("http://127.0.0.1:3000/mcp");
+    expect(publicDocsMcpUrl(config)).toBe("http://127.0.0.1:3000/doc");
+  });
+
+  test("rejects conflicting or insecure documentation MCP settings", () => {
+    expect(() => loadConfig({
+      TRANSPORT: "http",
+      REDIS_URL: "redis://localhost:6379",
+      TOKEN_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString("base64url"),
+      MCP_PATH: "/mcp",
+      DOCS_MCP_PATH: "/mcp",
+    })).toThrow("DOCS_MCP_PATH");
+
+    expect(() => loadConfig({
+      NODE_ENV: "production",
+      TRANSPORT: "http",
+      PUBLIC_BASE_URL: "https://mcp.example.test",
+      DOCS_SITE_URL: "http://doc.example.test",
+      API_BASE_URL: "https://api.example.test/api/v1",
+      REDIS_URL: "redis://localhost:6379",
+      TOKEN_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString("base64url"),
+    })).toThrow("HTTPS");
   });
 
   test("normalizes blank optional values from env files", () => {

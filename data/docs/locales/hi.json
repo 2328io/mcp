@@ -1,0 +1,805 @@
+[
+  {
+    "slug": "general",
+    "locale": "hi",
+    "title": "सामान्य जानकारी",
+    "description": "2328.io के साथ क्रिप्टोकरेंसी भुगतान प्रोसेसिंग और निकासी इंटीग्रेशन के लिए तकनीकी विवरण।",
+    "headings": [
+      {
+        "level": 2,
+        "text": "शुरू कैसे करें",
+        "slug": "getting-started"
+      },
+      {
+        "level": 2,
+        "text": "Base URL",
+        "slug": "base-url"
+      },
+      {
+        "level": 2,
+        "text": "आप क्या कर सकते हैं",
+        "slug": "what-you-can-do"
+      },
+      {
+        "level": 2,
+        "text": "Rate limits",
+        "slug": "rate-limits"
+      },
+      {
+        "level": 2,
+        "text": "सही एकीकरण पैटर्न चुनें",
+        "slug": "choose-the-right-integration-pattern"
+      },
+      {
+        "level": 2,
+        "text": "एकीकरण अपरिवर्तनीय",
+        "slug": "integration-invariants"
+      },
+      {
+        "level": 2,
+        "text": "सिफारिश की गई डेटा को बनाए रखें",
+        "slug": "recommended-data-to-persist"
+      },
+      {
+        "level": 2,
+        "text": "लेनदेन का विवरण",
+        "slug": "transaction-description"
+      }
+    ],
+    "markdown": "2328.io API documentation में आपका स्वागत है। यह reference बताता है कि अपने application में क्रिप्टोकरेंसी भुगतान प्रोसेसिंग और निकासी कैसे integrate करें।\n\n## शुरू कैसे करें\n\nIntegration शुरू करने के लिए:\n\n1. [2328.io](https://2328.io) पर एक merchant account और project बनाएँ\n2. Project settings से अपना **project UUID** और **API key** प्राप्त करें\n3. यदि आप निकासी का उपयोग करने की योजना बना रहे हैं तो एक अलग **Payout API key** generate करें\n4. [Authentication](/api/authentication) सेक्शन पढ़ें ताकि आप जान सकें कि request को कैसे sign करना है\n5. अपनी पहली [Create Payment](/api/payments) call करें\n\n## Base URL\n\nसभी production API request निम्नलिखित base URL का उपयोग करते हैं:\n\n```\nhttps://api.2328.io/api\n```\n\n> **WARNING:** सभी request **HTTPS** के माध्यम से ही भेजे जाने चाहिए। HTTPS के बिना भेजे गए request block कर दिए जाते हैं।\n\n## आप क्या कर सकते हैं\n\n2328.io API के साथ आप यह सब कर सकते हैं:\n\n- **क्रिप्टो भुगतान स्वीकार करें** — भुगतान session बनाएँ और customer को hosted checkout या Telegram MiniApp पर redirect करें\n- **फंड निकालें** — अपने merchant बैलेंस से किसी भी blockchain address पर programmatically पेआउट भेजें\n- **बैलेंस जाँचें** — प्रत्येक मुद्रा के अनुसार मर्चेंट खाता बैलेंस, USD समतुल्य और AML द्वारा लॉक की गई राशि देखें\n- **स्टैटिक वॉलेट का उपयोग करें** — किसी user या order से जुड़े स्थायी deposit address generate करें\n- **विनिमय दर प्राप्त करें** — fiat और crypto pairs के लिए real-time दरें पाएँ\n- **Webhook प्राप्त करें** — भुगतान status बदलने पर तुरंत notification पाएँ\n## Rate limits\n\nAPI प्रत्येक project के लिए **प्रति सेकंड 10 request तक** की अनुमति देता है। Limit से अधिक request पर HTTP `429 Too Many Requests` response मिलता है — back off करें और retry करें।\n\n## सही एकीकरण पैटर्न चुनें\n\n| आवश्यकता | अनुशंसित पैटर्न | क्यों |\n|-------------|---------------------|-----|\n| ग्राहक को यह चुनने दें कि भुगतान कैसे करना है | होस्टेड चेकआउट | एक भुगतान बनाएं और `result.url` पर पुनः निर्देशित करें; 2328.io वर्तमान में उपलब्ध दिशाओं को प्रस्तुत करता है। |\n| ग्राहक को अपने स्वयं के चेकआउट के अंदर रखें | प्रत्यक्ष-पता **H2H** चालान | भुगतान बनाते समय `to_currency` और `network` भेजें; लौटाए गए `address`, `payer_amount`, और `qr` को रेंडर करें। |\n| ठीक `25 USDT` या `0.001 BTC` चार्ज करें | क्रिप्टो-निर्धारित चालान | क्रिप्टोक्यूरेंसी को `currency` में डालें और सही दशमलव राशि को `amount` में डालें। |\n| प्रत्येक उपयोगकर्ता को एक पुन: प्रयोज्य डिपॉजिट एड्रेस दें | स्थिर वॉलेट | एड्रेस स्थायी है और कई स्वतंत्र जमा प्राप्त कर सकता है। |\n| आने वाली संपत्तियों को एक बैलेंस मुद्रा में सामान्य करें | स्वयं-रूपांतरण | डैशबोर्ड में प्रोजेक्ट नियम कॉन्फ़िगर करें और रूपांतरण पूरा होने पर `convert` परिणाम का उपयोग करें। |\n| मौजूदा मर्चेंट बैलेंस का एक्सचेंज करें | मैनुअल रूपांतरण | `/v1/convert/price` के साथ पूर्वावलोकन करें, फिर `/v1/convert` के साथ निष्पादित करें। |\n| फंड्स को ब्लॉकचेन एड्रेस पर भेजें | भुगतान | अलग भुगतान API कुंजी का उपयोग करें, पहले गणना करें, और भुगतान स्थिति की मिलान करें। |\n\n> **INFO:** होस्टेड चेकआउट और H2H एक ही भुगतान API के दो रूप हैं। H2H कमजोर या असाइन किए बिना भुगतान नहीं बनाता: बैकएंड अभी भी चालान बनाता है, 2328.io अभी भी पता और स्थिति का मालिक है, और हस्ताक्षरित वेबहुक निपटान के लिए प्राधिकारपूर्ण रहते हैं।\n\n## एकीकरण अपरिवर्तनीय\n\nये नियम प्रत्येक उत्पादन एकीकरण पर लागू होते हैं:\n\n- **Backend only** — API कुंजियों को ब्राउज़र, मोबाइल एप्लिकेशन, लॉग, विश्लेषण और सपोर्ट स्क्रीनशॉट में न रखें।\n- **Decimal strings** — धन को स्ट्रिंग के रूप में भेजें और संग्रहीत करें। कभी भी क्रिप्टोकरेन्सी या विनिमय दरों को बाइनरी फ्लोटिंग-पॉइंट अंकगणित के साथ गोल न करें।\n- **Immutable idempotency keys** — पहले अनुरोध से पहले `order_id` उत्पन्न करें और इसके साथ पूर्ण अनुरोध को संग्रहीत करें। उसी `order_id` के साथ एक पुनः प्रयास मूल ऑब्जेक्ट लौट सकता है बजाय इसके कि परिवर्तित फ़ील्ड लागू किए जाएँ।\n- **Webhook-first settlement** — रीडायरेक्ट, क्लाइंट पोलिंग, उपयोगकर्ताओं द्वारा प्रदान किए गए ट्रांज़ैक्शन हैश, और HTTP टाइमआउट भुगतान का प्रमाण नहीं हैं।\n- **Verify, deduplicate, then mutate** — HMAC सत्यापित करें, एक सुसंगतता रिकॉर्ड को एटॉमिक रूप में दावा करें, ऑर्डर/बैलेंस को एक बार अपडेट करें, और जल्दी HTTP 200 लौटाएँ।\n- **Reconciliation** — समय-समय पर भुगतान, स्टेटिक-वॉलेट, और भुगतान स्थिति की जाँच करें ताकि खोया हुआ वेबहुक स्थायी मतभेद न छोड़ सके।\n- **Dynamic availability** — `/v1/directions` के साथ मुद्रा/नेटवर्क जोड़ों को मान्य करें; समर्थित संपत्ति में अस्थायी रूप से एक जमा या निकासी दिशा अक्षम हो सकती है।\n- **Explicit status policy** — लाइव जाने से पहले यह तय करें कि आपका उत्पाद आंशिक भुगतान, अधिक भुगतान, समाप्ति, AML लॉक, रूपांतरण फ़ॉलबैक, और अस्पष्ट अपस्ट्रीम टाइमआउट्स को कैसे संभालेगा।\n\n## सिफारिश की गई डेटा को बनाए रखें\n\nभुगतान के लिए, न्यूनतम रूप में `uuid`, `order_id`, मूल अनुरोध बॉडी, `amount`, `currency`, `payer_currency`, `payer_amount`, `network`, `address`, `expires_at`, नवीनतम `payment_status`, `txid`, `payment_amount`, `merchant_amount`, वैकल्पिक `convert` ब्लॉक, और कच्चा सत्यापित वेबहुक पेलोड संग्रहीत करें।\n\nस्टैटिक वॉलेट्स के लिए, वॉलेट `uuid`, पता, मुद्रा, नेटवर्क, ग्राहक/खाता संदर्भ, स्थिति, और कॉलबैक URL को जमा रिकॉर्ड से अलग रखें। प्रत्येक जमा को अपना खुद का लेनदेन `uuid`, `txid`, स्थिति, प्राप्त राशि, व्यापारी राशि, और रूपांतरण परिणाम की आवश्यकता होती है।\n\n## लेनदेन का विवरण\n\nभुगतान, स्थिर वॉलेट और निकासी बनाते समय `description` वैकल्पिक है। इसमें अधिकतम 500 अक्षरों की स्ट्रिंग या `null` दिया जा सकता है। शुरू और अंत का खाली स्थान हटाया जाता है; खाली मान `null` बन जाता है। असुरक्षित मार्कअप अक्षर और नियंत्रण अक्षर अस्वीकार किए जाते हैं; टैब और नई पंक्तियों की अनुमति है।\n\nप्रमाणित API प्रतिक्रियाएँ सहेजा गया `description` या `null` लौटाती हैं। स्थिर वॉलेट का विवरण API और इतिहास में उपलब्ध है; सार्वजनिक स्थिर वॉलेट फ़ॉर्म इसे नहीं दिखाता। भुगतान का विवरण भुगतान फ़ॉर्म पर भुगतानकर्ता को दिखाई देता है।\n\nWebhook में `description` शामिल नहीं होता।\n\n`description` idempotency key नहीं है। एक प्रोजेक्ट में भुगतान और निकासी के दोबारा अनुरोध `order_id` से मिलाए जाते हैं; स्थिर वॉलेट के लिए `currency` और `network` भी मेल खाने चाहिए। दोबारा अनुरोध मूल विवरण को बदले बिना लौटाता है। `order_id` के बिना निकासी एक नया अनुरोध बनाती है।\n\nस्थिर वॉलेट में जमा राशि के प्रमाणित लेनदेन जवाब और व्यापारी के इतिहास में वॉलेट का विवरण मिलता है। धन साझा व्यापारी शेष में जाता है: बाद की निकासी में फिर से `description: \"#client1\"` भेजें, `from_currency` वाली निकासी में भी। यह फ़ील्ड वॉलेट के `label` और ब्लॉकचेन के `memo` से अलग है।\n\nइतिहास लेनदेन की पंक्तियों और विवरण में यह लेबल दिखाता है। `description` और `orderId` फ़िल्टर बड़े-छोटे अक्षरों का भेद किए बिना अलग-अलग आंशिक टेक्स्ट खोजते हैं और AND से जुड़ते हैं। CSV निर्यात व्यापारी के वेब सत्र का उपयोग करता है, `orderId`, `description`, `dateFrom`, `dateTo`, `category` और `project` लागू करता है और पृष्ठ विभाजन से स्वतंत्र सभी मेल खाते रिकॉर्ड निर्यात करता है। UTF-8 CSV में विवरण का कॉलम होता है; शीर्षक और लेबल व्यापारी की भाषा में होते हैं।\n\n```http\nGET /merchant/history/export?description=%23client1&dateFrom=2026-09-01&dateTo=2026-09-30&category=transactions&project=Main%20Store\n```"
+  },
+  {
+    "slug": "authentication",
+    "locale": "hi",
+    "title": "Authentication और Request Signing",
+    "description": "अपने project UUID और API key का उपयोग करके HMAC-SHA256 के साथ API request को sign करें।",
+    "headings": [
+      {
+        "level": 2,
+        "text": "API keys",
+        "slug": "api-keys"
+      },
+      {
+        "level": 2,
+        "text": "आवश्यक headers",
+        "slug": "required-headers"
+      },
+      {
+        "level": 2,
+        "text": "Signature कैसे काम करता है",
+        "slug": "how-the-signature-works"
+      },
+      {
+        "level": 2,
+        "text": "Implementations",
+        "slug": "implementations"
+      },
+      {
+        "level": 3,
+        "text": "बिना body वाले request (GET)",
+        "slug": "bodyless-requests-get"
+      },
+      {
+        "level": 2,
+        "text": "पूरा request example",
+        "slug": "full-request-example"
+      },
+      {
+        "level": 2,
+        "text": "Webhook signatures को verify करना",
+        "slug": "verifying-webhook-signatures"
+      }
+    ],
+    "markdown": "प्रत्येक API request (incoming webhook को छोड़कर) में आपका project UUID और एक request signature होना ज़रूरी है। Signature यह सिद्ध करता है कि request आपकी ओर से आया है और रास्ते में किसी ने उसे बदला नहीं है।\n\n## API keys\n\n2328.io **दो keys** का उपयोग करता है जो एक ही signing algorithm share करती हैं लेकिन अलग-अलग endpoint को cover करती हैं:\n\n| Key | किस लिए उपयोग होती है |\n|-----|----------|\n| **API key** | भुगतान, स्टैटिक वॉलेट, बैलेंस, विनिमय दर, और payment / static-wallet webhook का verification |\n| **Payout API key** | सभी `/v1/payout/*` endpoint और payout webhook का verification |\n\nदोनों keys आपके [2328.io](https://2328.io) project settings में रहती हैं। नीचे के examples में \"API key\" सामान्य रूप से लिखा है — आप जिस endpoint को call कर रहे हैं, उसके लिए सही key का उपयोग करें।\n\n> **INFO:** दोनों keys को **कभी न मिलाएँ**: सामान्य API key से payout request को sign करना (या payout key से payment request को sign करना) signature error लौटाता है।\n\n## आवश्यक headers\n\n| Header | Type | आवश्यक | Description |\n|--------|------|----------|-------------|\n| `Content-Type` | string | हाँ | हमेशा `application/json` |\n| `project` | string | हाँ | आपका project UUID |\n| `sign` | string | हाँ | आपकी API key से compute किया गया request का HMAC-SHA256 सिग्नेचर |\n| `User-Agent` | string | हाँ | आपके एप्लिकेशन की पहचान करता है (जैसे `MyShop/1.4 (+https://myshop.example)`). `User-Agent` के बिना अनुरोध ब्लॉक किए जा सकते हैं। |\n\n## Signature कैसे काम करता है\n\nSignature को request body का fingerprint समझें। इसे इस तरह बनाया जाता है:\n\n1. Body को JSON में serialize करें (compact — कोई अतिरिक्त whitespace नहीं)।\n2. उस JSON को Base64 में encode करें। यह कदम input को सभी languages में normalise करता है — एक बार जब यह plain ASCII हो जाता है, हर language HMAC के लिए समान bytes produce करती है।\n3. अपनी API key का उपयोग करके Base64 string का **HMAC-SHA256** compute करें, फिर परिणाम को lowercase hex में बदलें।\n\n**GET** और बिना body वाले अन्य request types के लिए, JSON के बजाय एक empty string को sign करें।\n\n> **INFO:** किसी दिए गए API key के लिए empty-string सिग्नेचर constant होता है। यदि आप कई GET calls करते हैं तो इसे cache कर सकते हैं।\n\n## Implementations\n\n#### php\n\n```php\n<?php\nfunction apiSign(array $data, string $apiKey): string {\n    $json = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);\n    $base64 = base64_encode($json);\n    return hash_hmac('sha256', $base64, $apiKey);\n}\n```\n\n#### js\n\n```js\nimport crypto from \"crypto\";\n\nexport function apiSign(data, apiKey) {\n  const json = JSON.stringify(data);\n  const base64 = Buffer.from(json).toString(\"base64\");\n  return crypto.createHmac(\"sha256\", apiKey).update(base64).digest(\"hex\");\n}\n```\n\n#### ts\n\n```ts\nimport { createHmac } from \"crypto\";\n\nexport function apiSign(data: object, apiKey: string): string {\n  const json = JSON.stringify(data);\n  const base64 = Buffer.from(json).toString(\"base64\");\n  return createHmac(\"sha256\", apiKey).update(base64).digest(\"hex\");\n}\n```\n\n#### python\n\n```python\nimport json\nimport hmac\nimport hashlib\nimport base64\n\ndef api_sign(data: dict, api_key: str) -> str:\n    # ensure_ascii=False keeps non-ASCII characters (Cyrillic, Chinese, …)\n    # as-is. Without it, Python escapes them to \\uXXXX and the signature\n    # diverges from PHP / Node / Go.\n    body = json.dumps(data, separators=(\",\", \":\"), ensure_ascii=False)\n    b64 = base64.b64encode(body.encode(\"utf-8\")).decode()\n    return hmac.new(api_key.encode(), b64.encode(), hashlib.sha256).hexdigest()\n```\n\n#### go\n\n```go\npackage sign\n\nimport (\n    \"bytes\"\n    \"crypto/hmac\"\n    \"crypto/sha256\"\n    \"encoding/base64\"\n    \"encoding/hex\"\n    \"encoding/json\"\n)\n\nfunc ApiSign(data any, apiKey string) (string, error) {\n    // json.Encoder with SetEscapeHTML(false) — without it, Go escapes <, >, &\n    // to \\u003c etc., which breaks compatibility with PHP / Node / Python.\n    var buf bytes.Buffer\n    enc := json.NewEncoder(&buf)\n    enc.SetEscapeHTML(false)\n    if err := enc.Encode(data); err != nil {\n        return \"\", err\n    }\n    // Encoder appends a trailing newline — drop it.\n    body := bytes.TrimRight(buf.Bytes(), \"\\n\")\n\n    b64 := base64.StdEncoding.EncodeToString(body)\n    h := hmac.New(sha256.New, []byte(apiKey))\n    h.Write([]byte(b64))\n    return hex.EncodeToString(h.Sum(nil)), nil\n}\n```\n\n### बिना body वाले request (GET)\n\nखाली body वाले request के लिए (जैसे `GET /v1/payout/status/{uuid}`), एक empty string को sign करें:\n\n#### curl\n\n```curl\nSIGN=$(printf '' | openssl dgst -sha256 -hmac \"$API_KEY\" -hex | awk '{print $NF}')\n```\n\n#### php\n\n```php\n$sign = hash_hmac('sha256', base64_encode(''), $apiKey);\n```\n\n#### js\n\n```js\nimport { createHmac } from \"crypto\";\n\nconst sign = createHmac(\"sha256\", apiKey)\n  .update(Buffer.from(\"\").toString(\"base64\"))\n  .digest(\"hex\");\n```\n\n#### ts\n\n```ts\nimport { createHmac } from \"crypto\";\n\nconst sign: string = createHmac(\"sha256\", apiKey)\n  .update(Buffer.from(\"\").toString(\"base64\"))\n  .digest(\"hex\");\n```\n\n#### python\n\n```python\nimport hmac\nimport hashlib\nimport base64\n\nsign = hmac.new(\n    api_key.encode(),\n    base64.b64encode(b\"\").decode().encode(),\n    hashlib.sha256,\n).hexdigest()\n```\n\n#### go\n\n```go\npackage sign\n\nimport (\n    \"crypto/hmac\"\n    \"crypto/sha256\"\n    \"encoding/base64\"\n    \"encoding/hex\"\n)\n\nfunc EmptyBodySign(apiKey string) string {\n    b64 := base64.StdEncoding.EncodeToString([]byte(\"\"))\n    h := hmac.New(sha256.New, []byte(apiKey))\n    h.Write([]byte(b64))\n    return hex.EncodeToString(h.Sum(nil))\n}\n```\n\n## पूरा request example\n\n#### curl\n\n```curl\ncurl -X POST https://api.2328.io/api/v1/payment \\\n  -H \"Content-Type: application/json\" \\\n  -H \"User-Agent: MyShop/1.0 (+https://myshop.example)\" \\\n  -H \"project: YOUR_PROJECT_UUID\" \\\n  -H \"sign: YOUR_HMAC_SIGNATURE\" \\\n  -d '{\"amount\":\"100.00\",\"currency\":\"USD\",\"order_id\":\"ORDER-123\",\"description\":\"#client1\"}'\n```\n\n#### php\n\n```php\n<?php\nfunction apiSign(string $body, string $apiKey): string {\n    return hash_hmac('sha256', base64_encode($body), $apiKey);\n}\n\n$project = 'YOUR_PROJECT_UUID';\n$apiKey  = 'YOUR_API_KEY';\n\n$data = [\n    'amount'   => '100.00',\n    'currency' => 'USD',\n    'order_id' => 'ORDER-123',\n    'description' => '#client1',\n];\n\n$body = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);\n$sign = apiSign($body, $apiKey);\n\n$ch = curl_init('https://api.2328.io/api/v1/payment');\ncurl_setopt_array($ch, [\n    CURLOPT_RETURNTRANSFER => true,\n    CURLOPT_POST => true,\n    CURLOPT_POSTFIELDS => $body,\n    CURLOPT_HTTPHEADER => [\n        'Content-Type: application/json',\n        'User-Agent: MyShop/1.0 (+https://myshop.example)',\n        \"project: $project\",\n        \"sign: $sign\",\n    ],\n]);\n\n$response = json_decode(curl_exec($ch), true);\n```\n\n#### js\n\n```js\nimport { createHmac } from \"crypto\";\n\nfunction apiSign(body, apiKey) {\n  const base64 = Buffer.from(body, \"utf8\").toString(\"base64\");\n  return createHmac(\"sha256\", apiKey).update(base64).digest(\"hex\");\n}\n\nconst data = {\n  amount: \"100.00\",\n  currency: \"USD\",\n  order_id: \"ORDER-123\",\n  description: \"#client1\",\n};\n\nconst body = JSON.stringify(data);\nconst sign = apiSign(body, process.env.API_KEY);\n\nconst res = await fetch(\"https://api.2328.io/api/v1/payment\", {\n  method: \"POST\",\n  headers: {\n    \"Content-Type\": \"application/json\",\n    \"User-Agent\": \"MyShop/1.0 (+https://myshop.example)\",\n    project: process.env.PROJECT_UUID,\n    sign,\n  },\n  body,\n});\n\nconst json = await res.json();\n```\n\n#### ts\n\n```ts\nimport { createHmac } from \"crypto\";\n\nfunction apiSign(body: string, apiKey: string): string {\n  const base64 = Buffer.from(body, \"utf8\").toString(\"base64\");\n  return createHmac(\"sha256\", apiKey).update(base64).digest(\"hex\");\n}\n\ntype CreatePaymentBody = {\n  amount: string;\n  currency: string;\n  order_id: string;\n  description?: string | null;\n};\n\ntype CreatePaymentResponse = { state: number; result: unknown };\n\nconst data: CreatePaymentBody = {\n  amount: \"100.00\",\n  currency: \"USD\",\n  order_id: \"ORDER-123\",\n  description: \"#client1\",\n};\n\nconst body = JSON.stringify(data);\nconst sign = apiSign(body, process.env.API_KEY!);\n\nconst res = await fetch(\"https://api.2328.io/api/v1/payment\", {\n  method: \"POST\",\n  headers: {\n    \"Content-Type\": \"application/json\",\n    \"User-Agent\": \"MyShop/1.0 (+https://myshop.example)\",\n    project: process.env.PROJECT_UUID!,\n    sign,\n  },\n  body,\n});\n\nconst json = (await res.json()) as CreatePaymentResponse;\n```\n\n#### python\n\n```python\nimport json\nimport hmac\nimport hashlib\nimport base64\nimport httpx\n\ndef api_sign(body: str, api_key: str) -> str:\n    b64 = base64.b64encode(body.encode(\"utf-8\")).decode()\n    return hmac.new(api_key.encode(), b64.encode(), hashlib.sha256).hexdigest()\n\ndata = {\n    \"amount\": \"100.00\",\n    \"currency\": \"USD\",\n    \"order_id\": \"ORDER-123\",\n    \"description\": \"#client1\",\n}\n\nbody = json.dumps(data, separators=(\",\", \":\"), ensure_ascii=False)\nsign = api_sign(body, API_KEY)\n\nr = httpx.post(\n    \"https://api.2328.io/api/v1/payment\",\n    headers={\n        \"Content-Type\": \"application/json\",\n        \"User-Agent\": \"MyShop/1.0 (+https://myshop.example)\",\n        \"project\": PROJECT_UUID,\n        \"sign\": sign,\n    },\n    content=body.encode(\"utf-8\"),\n)\nresponse = r.json()\n```\n\n#### go\n\n```go\npackage main\n\nimport (\n    \"bytes\"\n    \"crypto/hmac\"\n    \"crypto/sha256\"\n    \"encoding/base64\"\n    \"encoding/hex\"\n    \"encoding/json\"\n    \"net/http\"\n)\n\nfunc ApiSign(body []byte, apiKey string) string {\n    b64 := base64.StdEncoding.EncodeToString(body)\n    h := hmac.New(sha256.New, []byte(apiKey))\n    h.Write([]byte(b64))\n    return hex.EncodeToString(h.Sum(nil))\n}\n\nfunc marshalCanonical(v any) ([]byte, error) {\n    var buf bytes.Buffer\n    enc := json.NewEncoder(&buf)\n    enc.SetEscapeHTML(false)\n    if err := enc.Encode(v); err != nil {\n        return nil, err\n    }\n    return bytes.TrimRight(buf.Bytes(), \"\\n\"), nil\n}\n\nfunc main() {\n    data := struct {\n        Amount   string `json:\"amount\"`\n        Currency string `json:\"currency\"`\n        OrderID  string `json:\"order_id\"`\n        Description string `json:\"description\"`\n    }{\n        Amount:   \"100.00\",\n        Currency: \"USD\",\n        OrderID:  \"ORDER-123\",\n        Description: \"#client1\",\n    }\n\n    body, err := marshalCanonical(data)\n    if err != nil {\n        panic(err)\n    }\n    sign := ApiSign(body, apiKey)\n\n    req, _ := http.NewRequest(\"POST\",\n        \"https://api.2328.io/api/v1/payment\",\n        bytes.NewReader(body))\n    req.Header.Set(\"Content-Type\", \"application/json\")\n    req.Header.Set(\"User-Agent\", \"MyShop/1.0 (+https://myshop.example)\")\n    req.Header.Set(\"project\", projectUUID)\n    req.Header.Set(\"sign\", sign)\n\n    resp, err := http.DefaultClient.Do(req)\n    if err != nil {\n        panic(err)\n    }\n    defer resp.Body.Close()\n}\n```\n\n> **DANGER:** **अपनी API key को client-side code में कभी expose न करें।** Request को अपने backend पर sign करें। एक leak हुई API key किसी को भी आपके merchant account तक पूरी पहुँच दे देती है।\n\n## Webhook signatures को verify करना\n\nजब 2328.io आपको webhook भेजता है, तो वही algorithm उल्टा चलता है:\n\n1. Payload से `sign` field निकालें।\n2. बाकी fields को JSON-encode करें (compact, बिना whitespace)।\n3. उस string को Base64-encode करें।\n4. उपयुक्त key के साथ `HMAC-SHA256` compute करें।\n5. इसकी तुलना प्राप्त `sign` से **constant-time** comparison के साथ करें (`hash_equals`, `crypto.timingSafeEqual`, `hmac.compare_digest`, `subtle.ConstantTimeCompare`, `OpenSSL.fixed_length_secure_compare`)।\n\nSigning key webhook source पर निर्भर करती है:\n\n| Webhook | Verify करने की key |\n|---------|---------------------|\n| Payment / static-wallet webhooks (`/v1/payment`, `/v1/static-wallet`) | **API key** |\n| Payout webhooks (`/v1/payout`) | **Payout API key** |\n\n> **WARNING:** **सत्यापन के सामान्य pitfalls.** आपका JSON encoder **बिल्कुल वही bytes** उत्पन्न करना चाहिए जो भेजने वाले ने उत्पन्न किए — अन्यथा Base64 अलग होगा और signature मेल नहीं खाएगी।\n> \n> - **Go**: `json.NewEncoder` का उपयोग `SetEscapeHTML(false)` के साथ करें। डिफ़ॉल्ट `json.Marshal`, `<`, `>`, `&` को `<` के रूप में escape करता है और signature तोड़ देता है।\n> - **Python**: `json.dumps` को `ensure_ascii=False` पास करें। इसके बिना, गैर-ASCII (Cyrillic, Chinese, …) अक्षर `\\uXXXX` के रूप में escape हो जाते हैं।\n> - **Compact JSON**: फ़ील्ड्स के बीच कोई whitespace नहीं (Python में `separators=(\",\", \":\")`)।\n> - **फ़ील्ड क्रम** (Go): एक सादा `map[string]any` re-encode पर keys को randomise कर देता है। `json.RawMessage`, एक ordered struct का उपयोग करें, या raw bytes से `sign` को हटा दें।\n> \n> यदि सत्यापन बार-बार विफल हो रहा है, तो स्वयं payload पर `apiSign` चलाएं — यह प्राप्त `sign` के समान ही hex string उत्पन्न करना चाहिए।\n\n> **INFO:** **एक वैध signature replays को नहीं रोकती।** यह केवल यह साबित करती है कि webhook 2328.io से आया है — यह किसी हमलावर को बाद में *कैप्चर किए गए* webhook को फिर से पोस्ट करने से नहीं रोकती। फंड क्रेडिट करने से पहले हमेशा `uuid` (या static wallets के लिए `txid`) से idempotency जांचें। यदि signature गायब है या गलत है तो HTTP `401` से reject करें।\n\nपूर्ण code examples **[Webhook Notifications](/api/webhooks#verifying-the-signature)** पर हैं। Retry handling और idempotency नियम [Best practices](/api/webhooks#best-practices) में हैं।"
+  },
+  {
+    "slug": "references",
+    "locale": "hi",
+    "title": "References",
+    "description": "2328.io API में उपयोग किए जाने वाले Network codes, currency-network mappings, और payment status values।",
+    "headings": [
+      {
+        "level": 2,
+        "text": "Network codes",
+        "slug": "network-codes"
+      },
+      {
+        "level": 2,
+        "text": "Currency-network mapping",
+        "slug": "currency-network-mapping"
+      },
+      {
+        "level": 2,
+        "text": "Payment statuses",
+        "slug": "payment-statuses"
+      },
+      {
+        "level": 3,
+        "text": "स्थिति प्रबंधन नीति",
+        "slug": "status-handling-policy"
+      },
+      {
+        "level": 2,
+        "text": "Payout statuses",
+        "slug": "payout-statuses"
+      },
+      {
+        "level": 2,
+        "text": "Payout error types",
+        "slug": "payout-error-types"
+      },
+      {
+        "level": 2,
+        "text": "पुष्टिकरण की प्रगति",
+        "slug": "confirmation-progress"
+      }
+    ],
+    "markdown": "यह page API request और response में उपयोग की जाने वाली सभी reference values को सूचीबद्ध करता है।\n\n## Network codes\n\nये codes वहाँ उपयोग किए जाते हैं जहाँ कहीं भी `network` field उपस्थित होता है:\n\n| Code | Network |\n|------|---------|\n| `TRX-TRC20` | Tron TRC-20 |\n| `BSC-BEP20` | BNB Smart Chain |\n| `ETH-ERC20` | Ethereum (ERC-20) |\n| `BASE` | Base |\n| `AVAX-C` | Avalanche C-Chain |\n| `POL-MATIC` | Polygon (Matic) |\n| `TON` | TON |\n| `BTC` | Bitcoin |\n| `LTC` | Litecoin |\n| `DASH` | Dash |\n| `SOL` | Solana |\n| `DOGE` | Dogecoin |\n| `ZEC` | Zcash |\n| `XRP` | XRP Ledger |\n| `XMR` | Monero |\n\n## Currency-network mapping\n\nप्रत्येक currency केवल कुछ networks के subset पर उपलब्ध है। एक मान्य संयोजन चुनने के लिए इस table का उपयोग करें:\n\n| Currency | Allowed networks |\n|----------|-----------------|\n| `USDT` | TRX-TRC20, BSC-BEP20, ETH-ERC20, BASE, AVAX-C, POL-MATIC, TON, SOL |\n| `USDC` | BSC-BEP20, ETH-ERC20, BASE, AVAX-C, POL-MATIC, SOL |\n| `BTC` | BTC |\n| `ETH` | ETH-ERC20, BASE |\n| `BNB` | BSC-BEP20 |\n| `TRX` | TRX-TRC20 |\n| `LTC` | LTC |\n| `DASH` | DASH |\n| `GRAM` | TON |\n| `AVAX` | AVAX-C |\n| `POL` | POL-MATIC |\n| `SOL` | SOL |\n| `DOGE` | DOGE |\n| `ZEC` | ZEC |\n| `XRP` | XRP |\n| `XMR` | XMR |\n\n`GRAM` TON मूल मुद्रा के लिए कैनॉनिकल एसेट कोड है। पेमेंट, स्टेटिक-वॉलेट, और पेआउट क्रिएशन API वर्तमान में लेगसी `TON` इनपुट स्वीकार करते हैं और इसे `GRAM` में सामान्यीकृत करते हैं; इंटीग्रेशन को API द्वारा लौटाई गई कैनॉनिकल वैल्यू को स्टोर और हैंडल करना चाहिए। पॉलीगॉन मूल एसेट `POL` है, जबकि इसका नेटवर्क कोड `POL-MATIC` है। कभी भी `MATIC` को नेटवर्क कोड के रूप में न भेजें।\n\nसक्षम दिशाएँ संचालन कॉन्फ़िगरेशन हैं और यह कैटलॉग से स्वतंत्र रूप से बदल सकती हैं। विकल्प प्रस्तुत करने से पहले `/v1/directions` से क्वेरी करें; इस तालिका को वैध कोड मैप के रूप में मानें, यह गारंटी नहीं है कि हर जोड़ी वर्तमान में सक्षम है।\n\n## Payment statuses\n\nभुगतानों पर `payment_status` field और `/v1/payment/list` filter निम्नलिखित values लेता है:\n\n| Status | Description |\n|--------|-------------|\n| `pending` | बनाया गया, initialization की प्रतीक्षा में |\n| `check` | Customer से भुगतान की प्रतीक्षा में |\n| `awaiting_confirmation` | भुगतानकर्ता का ट्रांज़ैक्शन नेटवर्क पर दिख रहा है, पुष्टियों की प्रतीक्षा है |\n| `paid` | सफलतापूर्वक भुगतान हुआ |\n| `underpaid_check` | कम भुगतान (top up कर सकते हैं) |\n| `underpaid` | कम भुगतान |\n| `overpaid` | अधिक भुगतान (credited) |\n| `cancel` | रद्द / expired |\n| `aml_lock` | AML के कारण transaction blocked |\n\n> **INFO:** सफल भुगतान सुनते समय, आपको `paid` और `overpaid` दोनों को सफल states के रूप में मानना चाहिए और customer के order को credit करना चाहिए।\n\n### स्थिति प्रबंधन नीति\n\n| स्थिति | क्या आदेश पूरा करें? | क्या प्रतीक्षा जारी रखें? | संचालनात्मक कार्रवाई |\n|--------|----------------|-------------------|--------------------|\n| `pending` / `check` | नहीं | हाँ, समाप्ति तक | लंबित स्थिति प्रदर्शित करें और सामान्य रूप से मेल बैठाएं। |\n| `awaiting_confirmation` | नहीं | हाँ, पुष्टि होने तक | `confirmations` के साथ पुष्टि-प्रतीक्षा स्थिति दिखाएँ; `txid` पहले से ज्ञात है। |\n| `underpaid_check` | डिफ़ॉल्ट रूप से नहीं | हाँ, टॉप-अप आ सकता है | प्रत्येक txid को आइडम्पोटेंट तरीके से संग्रहीत करें और शेष-भुगतान कार्यप्रवाह दिखाएँ। |\n| `paid` | हाँ, एक बार | नहीं | सत्यापित घटना से परमाणु रूप से पूरा करें। |\n| `overpaid` | हाँ, एक बार | नहीं | व्यापारी नीति के लिए अतिरिक्त/वास्तविक राशि पूरी करें और बनाए रखें। |\n| `underpaid` | उत्पाद-विशिष्ट | नहीं | स्पष्ट आंशिक-भुगतान/मैनुअल-समीक्षा नीति लागू करें। |\n| `cancel` | नहीं | नहीं | अवधि समाप्त/रद्द का मार्क करें, लेकिन किसी भी बाद के ऑन-चेन साक्ष्य को बढ़ाएं। |\n| `aml_lock` | नहीं | स्वचालित पूर्ति नहीं | अनुपालन/समर्थन समीक्षा; मूल्य को स्वतः जारी न करें। |\n\nस्थिति भुगतान पर प्लेटफ़ॉर्म के दृष्टिकोण का वर्णन करती हैं। वे आपकी स्थानीय पूर्ति स्थिति की जगह नहीं लेती। दोनों को संग्रहीत करें ताकि कोई रिफंड किया गया, मैनुअल समीक्षा किया गया, या पहले से पूरी की गई आदेश पुराने वेबहुक द्वारा भ्रष्ट न हो।\n\nवर्तमान में `/v1/payment/list` अनुरोध फ़िल्टर `pending`, `check`, `awaiting_confirmation`, `paid`, `underpaid_check`, `underpaid`, `overpaid`, और `cancel` को स्वीकार करता है। यह `aml_lock` को फ़िल्टर के रूप में स्वीकार नहीं करता हालांकि अन्य भुगतान एंडपॉइंट से AML-लॉक किए गए भुगतान को लौटाया जा सकता है।\n\n## Payout statuses\n\n`/v1/payout` और `/v1/payout/status/{uuid}` पर `status` field इनमें से एक लेता है:\n\n| Status | Description |\n|--------|-------------|\n| `pending` | बनाया गया, processing की प्रतीक्षा में |\n| `awaiting_confirmation` | नेटवर्क पर प्रसारित, पुष्टियों की प्रतीक्षा — `txid` भर दिया गया है |\n| `completed` | सफलतापूर्वक पूर्ण — `txid` set है |\n| `failed` | भेजने में त्रुटि — `error_type` देखें |\n| `cancelled` | रद्द कर दिया गया |\n\n## Payout error types\n\nजब किसी payout का `status = failed` होता है, तो `error_type` field कारण बताता है:\n\n| Code | Description |\n|------|-------------|\n| `aml_risk` | AML risk checks द्वारा payout block (प्राप्तकर्ता address को high-risk के रूप में flag किया गया) |\n\n## पुष्टिकरण की प्रगति\n\nजब तक ट्रांज़ैक्शन ऑन-चेन तो है पर अंतिम नहीं हुआ, तब तक भुगतान जानकारी, पेआउट स्थिति और दोनों प्रकार के webhook में `confirmations` ऑब्जेक्ट आता है:\n\n```json\n\"confirmations\": {\n  \"current\": 3,\n  \"required\": 20\n}\n```\n\n| फ़ील्ड | प्रकार | विवरण |\n|-------|------|-------------|\n| `current` | int | पेलोड बनाते समय गिनी गई पुष्टियों की संख्या |\n| `required` | int | इस नेटवर्क को धनराशि अंतिम मानने से पहले जितनी पुष्टियाँ चाहिए |\n\nजब तक ट्रांज़ैक्शन हैश ज्ञात नहीं होता, यह ऑब्जेक्ट नहीं भेजा जाता, और `required` नेटवर्क पर निर्भर करता है — इसे कोड में तय करने के बजाय पेलोड से पढ़ें।\n\n> **WARNING:** `confirmations` केवल आपके इंटरफ़ेस के लिए प्रगति जानकारी है। निपटान केवल स्थिति से संकेतित होता है — भुगतान के लिए `paid` / `overpaid` और पेआउट के लिए `completed` — कभी भी `current >= required` शर्त से नहीं।"
+  },
+  {
+    "slug": "webhooks",
+    "locale": "hi",
+    "title": "Webhook Notifications",
+    "description": "HMAC-signed webhooks के माध्यम से real-time payment और payout status updates प्राप्त करें।",
+    "headings": [
+      {
+        "level": 2,
+        "text": "Request format",
+        "slug": "request-format"
+      },
+      {
+        "level": 2,
+        "text": "Payload",
+        "slug": "payload"
+      },
+      {
+        "level": 3,
+        "text": "सफल भुगतान",
+        "slug": "successful-payment"
+      },
+      {
+        "level": 3,
+        "text": "पुष्टि की प्रतीक्षा",
+        "slug": "awaiting-confirmation"
+      },
+      {
+        "level": 3,
+        "text": "रद्द / असफल भुगतान",
+        "slug": "cancelled-failed-payment"
+      },
+      {
+        "level": 3,
+        "text": "Field reference",
+        "slug": "field-reference"
+      },
+      {
+        "level": 2,
+        "text": "सिग्नेचर verify करना",
+        "slug": "verifying-the-signature"
+      },
+      {
+        "level": 2,
+        "text": "Payout webhooks",
+        "slug": "payout-webhooks"
+      },
+      {
+        "level": 3,
+        "text": "Payload",
+        "slug": "payload-1"
+      },
+      {
+        "level": 3,
+        "text": "Field reference",
+        "slug": "field-reference-1"
+      },
+      {
+        "level": 2,
+        "text": "Best practices",
+        "slug": "best-practices"
+      },
+      {
+        "level": 2,
+        "text": "डिलिवरी और प्रोसेसिंग अनुबंध",
+        "slug": "delivery-and-processing-contract"
+      },
+      {
+        "level": 3,
+        "text": "सिफारिश किए गए आईडेम्पोटेंसी कुंजी",
+        "slug": "recommended-idempotency-keys"
+      },
+      {
+        "level": 2,
+        "text": "ऑर्डरिंग और समेकन",
+        "slug": "ordering-and-reconciliation"
+      },
+      {
+        "level": 2,
+        "text": "वेबहुक एंडपॉइंट सुरक्षा",
+        "slug": "webhook-endpoint-security"
+      }
+    ],
+    "markdown": "जब भी कोई payment status बदलता है, 2328.io सिस्टम आपके `url_callback` पर एक webhook भेजता है। सफल भुगतानों के बारे में सूचित होने का यह अनुशंसित तरीका है।\n\n## Request format\n\n- **Method:** `POST`\n- **Content-Type:** `application/json`\n- **Signature:** request body में `sign` field\n\n## Payload\n\nभुगतान webhook, `/v1/payment/info` की प्रतिक्रिया का अनुसरण करता है लेकिन `description` को छोड़ता है; इसमें `tx_explorer_url` और सत्यापन फ़ील्ड `sign` होते हैं। स्थिर वॉलेट और निकासी webhook भी `description` को छोड़ते हैं।\n\n### सफल भुगतान\n\n```json\n{\n  \"uuid\": \"db17d490-15b6-47b9-9015-91d1d8b119f2\",\n  \"order_id\": \"ORDER-12345\",\n  \"amount\": \"180.00000000\",\n  \"currency\": \"RUB\",\n  \"url\": \"https://go.2328.io/db17d490-15b6-47b9-9015-91d1d8b119f2\",\n  \"expires_at\": \"2026-05-09T16:56:58+03:00\",\n  \"created_at\": \"2026-05-09T15:56:58+03:00\",\n  \"payer_currency\": \"TON\",\n  \"payer_amount\": \"0.95256917\",\n  \"network\": \"TON\",\n  \"address\": \"UQA0RevhkCQx-EltyNgPPeG8dqtnCz7ZslOzMdNQlLxVaNBb\",\n  \"payment_status\": \"paid\",\n  \"txid\": \"41c2a327323480af8e705d05deb09c238a41779928832abef4bb77c862357b11\",\n  \"tx_explorer_url\": \"https://tonviewer.com/transaction/41c2a327323480af8e705d05deb09c238a41779928832abef4bb77c862357b11\",\n  \"payment_amount\": \"0.95256917\",\n  \"merchant_amount\": \"0.949711462490000000\",\n  \"confirmations\": {\n    \"current\": 20,\n    \"required\": 20\n  },\n  \"amount_usd\": \"2.41324380\",\n  \"exchange_rate\": \"0.01340691\",\n  \"sign\": \"6f8c15b6e53b506d5bfa38ed3fb3b50697af73434262153c02e412541372f04d\"\n}\n```\n\n### पुष्टि की प्रतीक्षा\n\nभुगतानकर्ता का ट्रांज़ैक्शन नेटवर्क पर दिखते ही एक बार भेजा जाता है। भुगतान अभी निपटा नहीं है: `txid` ज्ञात है, जबकि `payment_amount` और `merchant_amount` अभी भी `null` हैं।\n\n```json\n{\n  \"uuid\": \"7f6c1b6f-1c1a-4f2b-9a44-2a2f0d4a5b31\",\n  \"order_id\": \"ORDER-12345\",\n  \"amount\": \"2500.00000000\",\n  \"currency\": \"RUB\",\n  \"url\": \"https://go.2328.io/7f6c1b6f-1c1a-4f2b-9a44-2a2f0d4a5b31\",\n  \"expires_at\": \"2026-05-09T16:56:58+03:00\",\n  \"created_at\": \"2026-05-09T15:56:58+03:00\",\n  \"payer_currency\": \"USDT\",\n  \"payer_amount\": \"33.51727500\",\n  \"network\": \"TRX-TRC20\",\n  \"address\": \"TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t\",\n  \"payment_status\": \"awaiting_confirmation\",\n  \"txid\": \"9242e533703704ef3eaba840f70b4a26333e72c943377ee375fea17badb53def\",\n  \"payment_amount\": null,\n  \"merchant_amount\": null,\n  \"confirmations\": {\n    \"current\": 3,\n    \"required\": 20\n  },\n  \"amount_usd\": \"33.51727500\",\n  \"exchange_rate\": \"0.01340691\",\n  \"sign\": \"0b1e5f9c7a3d2148c6e0b4f7d9a5c3e18f42b6d0a7c9e5314b8f2760d1a3c9e4\"\n}\n```\n\n`underpaid_check` वाला इनवॉइस वही स्थिति बनाए रखता है और नेटवर्क पर शेष भुगतान का ट्रांज़ैक्शन दिखने पर भी यही webhook प्राप्त करता है।\n\n### रद्द / असफल भुगतान\n\nजब कोई भुगतान रद्द हो जाता है या नेटवर्क पर ट्रांज़ैक्शन के बिना समाप्त हो जाता है, तो `txid`, `payment_amount` और `merchant_amount` `null` होते हैं:\n\n```json\n{\n  \"uuid\": \"48edaf2d-2c49-4638-8f86-88636f661c1f\",\n  \"order_id\": \"ORDER-12345\",\n  \"amount\": \"2800.00000000\",\n  \"currency\": \"RUB\",\n  \"url\": \"https://go.2328.io/48edaf2d-2c49-4638-8f86-88636f661c1f\",\n  \"expires_at\": \"2026-05-09T06:19:04+03:00\",\n  \"created_at\": \"2026-05-09T05:19:04+03:00\",\n  \"payer_currency\": \"ETH\",\n  \"payer_amount\": \"0.01620968\",\n  \"network\": \"ETH-ERC20\",\n  \"address\": \"0x37c20d6d96d130Bc5B33D832e43b8e16aACe0c59\",\n  \"payment_status\": \"cancel\",\n  \"txid\": null,\n  \"tx_explorer_url\": null,\n  \"payment_amount\": null,\n  \"merchant_amount\": null,\n  \"amount_usd\": \"37.53934800\",\n  \"exchange_rate\": \"0.01340691\",\n  \"sign\": \"40ce68ad9691ad54e684329d75ab5adaf5b01409a2d18d3e0110b8c1be605342\"\n}\n```\n\n### Field reference\n\n| Field | Type | Description |\n|-------|------|-------------|\n| `uuid` | string | Payment UUID |\n| `order_id` | string | आपका order ID |\n| `amount` | decimal (8 dp) | `currency` में Fiat राशि |\n| `currency` | string | वह fiat currency जिसका merchant ने अनुरोध किया |\n| `url` | string | Hosted checkout URL |\n| `expires_at` | string (ISO 8601) | Payment session कब expire होता है |\n| `created_at` | string (ISO 8601) | Payment session कब बनाया गया |\n| `payer_currency` | string | वह crypto जिसमें payer pay कर रहा है |\n| `payer_amount` | decimal (8 dp) | अपेक्षित crypto राशि |\n| `network` | string | Blockchain network |\n| `address` | string | Deposit address |\n| `payment_status` | string | इनमें से एक: `pending`, `check`, `awaiting_confirmation`, `paid`, `underpaid_check`, `underpaid`, `overpaid`, `cancel`, `aml_lock` (देखें [References](/api/references)) |\n| `txid` | string \\| null | ब्लॉकचेन ट्रांज़ैक्शन हैश; भुगतानकर्ता का ट्रांज़ैक्शन नेटवर्क पर दिखते ही मौजूद रहता है |\n| `payment_amount` | decimal \\| null | वास्तविक भुगतान राशि, केवल payment के बाद उपस्थित |\n| `merchant_amount` | decimal (18 dp) \\| null | Fees के बाद merchant को credit की गई राशि |\n| `tx_explorer_url` | string \\| null | ब्लॉकचेन एक्सप्लोरर में ट्रांज़ैक्शन का URL। `txid` न होने या ट्रांसफ़र के आंतरिक P2P होने पर `null`। |\n| `confirmations` | object (optional) | पुष्टिकरण प्रगति: `current` देखी गई संख्या और `required` आवश्यक संख्या है। उपलब्ध न होने पर field शामिल नहीं होता। |\n| `amount_usd` | decimal (8 dp) | Creation के समय USD में राशि |\n| `exchange_rate` | decimal | उपयोग की गई Crypto / fiat विनिमय दर |\n| `sign` | string (hex) | Payload का HMAC-SHA256 सिग्नेचर |\n\n## सिग्नेचर verify करना\n\nWebhook सिग्नेचर verify करने के लिए:\n\n1. Payload से `sign` field निकालें\n2. Object से `sign` field हटा दें\n3. बाकी fields को JSON के रूप में encode करें\n4. JSON को Base64 में encode करें\n5. अपनी API_KEY का उपयोग करके Base64 string से HMAC-SHA256 compute करें\n6. Constant-time comparison का उपयोग करके computed सिग्नेचर की तुलना `sign` value से करें\n\n#### php\n\n```php\n<?php\nfunction verifyWebhookSign(array $data, string $apiKey): bool {\n    $receivedSign = $data['sign'] ?? '';\n    unset($data['sign']);\n\n    $json = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);\n    $base64 = base64_encode($json);\n    $calculated = hash_hmac('sha256', $base64, $apiKey);\n\n    return hash_equals($calculated, $receivedSign);\n}\n\n$apiKey = 'YOUR_API_KEY';\n$payload = json_decode(file_get_contents('php://input'), true);\n\nif (!verifyWebhookSign($payload, $apiKey)) {\n    http_response_code(401);\n    exit;\n}\n\nswitch ($payload['payment_status']) {\n    case 'paid':\n    case 'overpaid':\n        // Credit the order — check idempotency by order_id first\n        break;\n    case 'underpaid_check':\n    case 'underpaid':\n    case 'cancel':\n        break;\n}\n\nhttp_response_code(200);\n```\n\n#### js\n\n```js\nimport crypto from \"crypto\";\nimport express from \"express\";\n\nconst app = express();\napp.use(express.json());\n\nfunction verifyWebhookSign(payload, apiKey) {\n  const { sign, ...rest } = payload;\n  const json = JSON.stringify(rest);\n  const base64 = Buffer.from(json).toString(\"base64\");\n  const calculated = crypto\n    .createHmac(\"sha256\", apiKey)\n    .update(base64)\n    .digest(\"hex\");\n  return crypto.timingSafeEqual(\n    Buffer.from(calculated),\n    Buffer.from(sign || \"\"),\n  );\n}\n\napp.post(\"/webhook\", (req, res) => {\n  if (!verifyWebhookSign(req.body, process.env.API_KEY)) {\n    return res.sendStatus(401);\n  }\n\n  const { order_id, payment_status, txid } = req.body;\n\n  if (payment_status === \"paid\" || payment_status === \"overpaid\") {\n    // Credit the order — check idempotency by order_id first\n  }\n\n  res.sendStatus(200);\n});\n```\n\n#### python\n\n```python\nimport json\nimport hmac\nimport hashlib\nimport base64\nfrom fastapi import FastAPI, Request, HTTPException\n\napp = FastAPI()\nAPI_KEY = \"YOUR_API_KEY\"\n\ndef verify_webhook_sign(payload: dict, api_key: str) -> bool:\n    received = payload.pop(\"sign\", \"\")\n    body = json.dumps(payload, separators=(\",\", \":\"), ensure_ascii=False)\n    b64 = base64.b64encode(body.encode(\"utf-8\")).decode()\n    calculated = hmac.new(api_key.encode(), b64.encode(), hashlib.sha256).hexdigest()\n    return hmac.compare_digest(calculated, received)\n\n@app.post(\"/webhook\")\nasync def webhook(request: Request):\n    payload = await request.json()\n    if not verify_webhook_sign(payload, API_KEY):\n        raise HTTPException(401)\n\n    if payload[\"payment_status\"] in (\"paid\", \"overpaid\"):\n        # Credit the order — check idempotency by order_id first\n        pass\n\n    return {\"ok\": True}\n```\n\n#### go\n\n```go\npackage main\n\nimport (\n    \"bytes\"\n    \"crypto/hmac\"\n    \"crypto/sha256\"\n    \"encoding/base64\"\n    \"encoding/hex\"\n    \"encoding/json\"\n    \"io\"\n    \"net/http\"\n)\n\nfunc verifyWebhookSign(body []byte, apiKey string) (map[string]any, bool) {\n    var payload map[string]any\n    if err := json.Unmarshal(body, &payload); err != nil {\n        return nil, false\n    }\n    received, _ := payload[\"sign\"].(string)\n    delete(payload, \"sign\")\n\n    var buf bytes.Buffer\n    enc := json.NewEncoder(&buf)\n    enc.SetEscapeHTML(false)\n    enc.Encode(payload)\n    reencoded := bytes.TrimRight(buf.Bytes(), \"\\n\")\n\n    b64 := base64.StdEncoding.EncodeToString(reencoded)\n    h := hmac.New(sha256.New, []byte(apiKey))\n    h.Write([]byte(b64))\n    calculated := hex.EncodeToString(h.Sum(nil))\n\n    return payload, hmac.Equal([]byte(calculated), []byte(received))\n}\n\nfunc webhookHandler(w http.ResponseWriter, r *http.Request) {\n    body, _ := io.ReadAll(r.Body)\n    payload, ok := verifyWebhookSign(body, apiKey)\n    if !ok {\n        http.Error(w, \"invalid signature\", http.StatusUnauthorized)\n        return\n    }\n\n    status, _ := payload[\"payment_status\"].(string)\n    if status == \"paid\" || status == \"overpaid\" {\n        // Credit the order — check idempotency first\n    }\n    w.WriteHeader(http.StatusOK)\n}\n```\n\n#### ruby\n\n```ruby\nrequire \"json\"\nrequire \"openssl\"\nrequire \"base64\"\nrequire \"sinatra\"\n\nAPI_KEY = \"YOUR_API_KEY\"\n\ndef verify_webhook_sign(payload, api_key)\n  received = payload.delete(\"sign\") || \"\"\n  body = payload.to_json\n  b64 = Base64.strict_encode64(body)\n  calculated = OpenSSL::HMAC.hexdigest(\"SHA256\", api_key, b64)\n  OpenSSL.fixed_length_secure_compare(calculated, received)\nend\n\npost \"/webhook\" do\n  payload = JSON.parse(request.body.read)\n  halt 401 unless verify_webhook_sign(payload, API_KEY)\n\n  if %w[paid overpaid].include?(payload[\"payment_status\"])\n    # Credit the order — check idempotency by order_id first\n  end\n\n  status 200\nend\n```\n\n> **DANGER:** **किसी भी user को फंड credit करने से पहले हमेशा सिग्नेचर verify करें।** एक unsigned या गलत-तरीके से signed webhook spoofed request हो सकता है।\n\n## Payout webhooks\n\nजब किसी payout का `status` बदलता है, तो सिस्टम payout बनाते समय pass किए गए `url_callback` URL पर एक `POST` webhook भेजता है। यदि `url_callback` प्रदान नहीं किया गया था, तो उस payout के लिए कोई webhook नहीं भेजा जाता।\n\nपेआउट तब webhook भेजता है जब ट्रांज़ैक्शन नेटवर्क पर प्रसारित होता है (`status: awaiting_confirmation`, `txid` भरा हुआ) और फिर `completed` या `failed` होने पर।\n\n> **WARNING:** Payout webhooks को आपकी **Payout API key** से verify किया जाना चाहिए — सामान्य API key से नहीं। Signing algorithm payment webhooks के समान ही है (`sign` हटाएँ, JSON-encode, base64, HMAC-SHA256), केवल key अलग है।\n\n### Payload\n\n```json\n{\n  \"uuid\": \"019dff1f-0dbd-7277-8d45-271e7775388f\",\n  \"order_id\": \"4dfdcc84402b1185b71cbe399321533e\",\n  \"status\": \"completed\",\n  \"currency\": \"TRX\",\n  \"network\": \"TRX-TRC20\",\n  \"amount\": \"3.00\",\n  \"merchant_amount\": \"3.00\",\n  \"network_amount\": \"3.00\",\n  \"amount_usd\": \"1.04\",\n  \"to_address\": \"THauRv5tcucQRohXg8NiyGTk16DX1XQG5x\",\n  \"memo\": null,\n  \"txid\": \"9242e533703704ef3eaba840f70b4a26333e72c943377ee375fea17badb53def\",\n  \"tx_explorer_url\": \"https://tronscan.org/#/transaction/9242e533703704ef3eaba840f70b4a26333e72c943377ee375fea17badb53def\",\n  \"block_number\": null,\n  \"error_type\": null,\n  \"created_at\": \"2026-05-07T00:08:38+03:00\",\n  \"updated_at\": \"2026-05-07T00:08:54+03:00\",\n  \"confirmations\": {\n    \"current\": 20,\n    \"required\": 20\n  },\n  \"from_currency\": \"USDT\",\n  \"debited_amount\": \"1.050735\",\n  \"debited_currency\": \"USDT\",\n  \"sign\": \"925ad7bf3d6841864101f7cc2c7e30652e70a06cdb04dbe07a0129480000ce4a\"\n}\n```\n\n### Field reference\n\n| Field | Type | Description |\n|-------|------|-------------|\n| `uuid` | string | Payout UUID |\n| `order_id` | string | आपका idempotency / reference ID, यदि आपने प्रदान किया हो |\n| `status` | string | `pending`, `awaiting_confirmation`, `completed`, `failed`, `cancelled` (देखें [References](/api/references)) |\n| `currency` | string | निकासी currency |\n| `network` | string | Blockchain network |\n| `amount` | decimal | निकासी राशि (`currency` में) |\n| `merchant_amount` | decimal | Merchant बैलेंस से charge की गई राशि |\n| `confirmations` | object (optional) | पुष्टिकरण प्रगति: `current` देखी गई संख्या और `required` आवश्यक संख्या है। उपलब्ध न होने पर field शामिल नहीं होता। |\n| `network_amount` | decimal | वास्तव में on-chain भेजी गई राशि |\n| `amount_usd` | decimal | Payout के समय USD value |\n| `to_address` | string | प्राप्तकर्ता का blockchain address |\n| `memo` | string \\| null | यदि उपयोग किया गया हो तो Memo / destination tag |\n| `txid` | string \\| null | Blockchain transaction hash, `completed` पर set होता है |\n| `tx_explorer_url` | string \\| null | ब्लॉकचेन एक्सप्लोरर में ट्रांज़ैक्शन का URL। `txid` न होने या ट्रांसफ़र के आंतरिक P2P होने पर `null`। |\n| `block_number` | integer \\| null | On-chain transaction की Block height |\n| `error_type` | string \\| null | जब `status = failed` का कारण (जैसे `aml_risk`, देखें [References](/api/references)) |\n| `created_at` | string (ISO 8601) | Payout कब बनाया गया |\n| `updated_at` | string (ISO 8601) | Status अंतिम बार कब बदला गया |\n| `confirmations` | object | ऑन-चेन पुष्टि प्रगति, `current` / `required`। `txid` ज्ञात होते ही मौजूद रहता है ([References](/api/references#confirmation-progress) देखें) |\n| `from_currency` | string | Auto-conversion का उपयोग होने पर वह source बैलेंस जिससे payout debit हुआ था (जैसे `BTC` payout के लिए `USDT`) |\n| `debited_amount` | decimal | `from_currency` बैलेंस से debit की गई राशि |\n| `debited_currency` | string | Debit की currency |\n| `sign` | string (hex) | Payload का HMAC-SHA256 सिग्नेचर, **Payout API key** से signed |\n\n## Best practices\n\n- **Idempotency** — हमेशा जाँच करें कि भुगतान पहले से process हो चुका है (या तो `order_id` या `uuid` से)। Webhooks कई बार आ सकते हैं।\n- **तेज़ response** — जितनी जल्दी हो सके HTTP 200 लौटाएँ। भारी काम को background queue में स्थानांतरित करें।\n- **Retries** — यदि सिस्टम को HTTP 200 नहीं मिलता, तो webhook 2 मिनट बाद फिर से भेजा जाता है। अधिकतम 5 retry प्रयास।\n- **Async processing** — Response को block होने से बचाने के लिए webhook events को asynchronously handle करें।\n- **Security** — Payload पर भरोसा करने से पहले हमेशा `sign` सिग्नेचर verify करें।\n\n> **WARNING:** Webhooks order से बाहर आ सकते हैं। यह न मानें कि आपको प्राप्त पहला webhook ही final state है — यदि आपको निश्चितता चाहिए तो हमेशा `/v1/payment/info` (या `/v1/payout/status/{uuid}`) के माध्यम से दोबारा fetch करें।\n\n## डिलिवरी और प्रोसेसिंग अनुबंध\n\nअपने वेबहुक एंडपॉइंट के अंदर निम्नलिखित आदेश का उपयोग करें:\n\n1. रिक्वेस्ट बॉडी को पढ़ें बिना रहस्य या पूर्ण सिग्नेचर को लॉग किए।\n2. पहचानें कि यह भुगतान/स्थिर-वॉलेट इवेंट है या भुगतान इवेंट, ताकि आप सही API कुंजी का चयन कर सकें।\n3. `sign` को हटाएं, दर्ज दस्तावेज़ीकृत JSON बाइट्स को पुन: उत्पन्न करें, HMAC-SHA256 की गणना करें, और लगातार समय में तुलना करें।\n4. आवश्यक पहचानकर्ताओं, दशमलव स्ट्रिंग्स, और स्थिति मानों को सत्यापित करें।\n5. एक इनबॉक्स/इडेम्पोटेंसी रिकॉर्ड परमाणुवत रूप से डालें। अगर यह पहले से मौजूद है, तो साइड इफेक्ट्स को दोहराए बिना HTTP 200 लौटाएं।\n6. ऑर्डर/लेज़र म्यूटेशन को कमिट करें और गैर-महत्वपूर्ण ईमेल, एनालिटिक्स, या नोटिफिकेशन को कतार में डालें।\n7. HTTP 200 जल्दी लौटाएँ।\n\nआईडेम्पोटेंसी ट्रांजैक्शन होल्ड करते समय धीमी थर्ड-पार्टी सेवाओं को कॉल न करें। कमिट करने के बाद लेकिन लौटाने से पहले टाइमआउट होने पर रीट्राय हो सकता है; डुप्लिकेट को कमिटेड इनबॉक्स की कुंजी का पालन करना चाहिए और यह नो-ऑप हो जाना चाहिए।\n\n### सिफारिश किए गए आईडेम्पोटेंसी कुंजी\n\n| ईवेंट | प्राथमिक पहचान | नोट्स |\n|-------|------------------|-------|\n| पेमेंट सेशन | `uuid` + स्थिति/संस्करण साक्ष्य | एक ही इनवॉइस कई वैध स्थिति परिवर्तन उत्पन्न कर सकता है। |\n| आंशिक-भुगतान टॉप-अप | चालान `uuid` + `txid` | एक से अधिक ट्रांसफर उसी अधभर भुगतान चालान से संबंधित हो सकते हैं। |\n| स्टैटिक-वॉलेट जमा | नेटवर्क + `txid` | `order_id` उस वॉलेट में हर जमा द्वारा पुन: उपयोग किया जाता है। |\n| भुगतान | भुगतान `uuid` + स्थिति | वेबहूक रीट्राई लॉजिक से कभी दूसरा भुगतान न बनाएं। |\n\nयदि आपके स्कीमा में कोई ईवेंट आईडी नहीं है, तो अतिरिक्त ऑडिट साक्ष्य के रूप में सत्यापित पेलोड हैश संग्रहीत करें, लेकिन उपरोक्त बिजनेस पहचान को टाइमस्टैम्प से प्रतिस्थापित न करें।\n\n## ऑर्डरिंग और समेकन\n\nडिलीवरी कम से कम एक बार होती है और स्थिति संदेश प्रतिस्पर्धा कर सकते हैं। \"अंतिम अनुरोध जीतता है\" की बजाय मोनोटोनिक व्यावसायिक नियम लागू करें:\n\n- कभी भी एक पूरा किया गया ऑर्डर `check` में वापस न ले जाएँ क्योंकि कोई पुरानी घटना देर से आई है;\n- देर से आए इवेंट के कारण निपटे हुए भुगतान को कभी `awaiting_confirmation` पर वापस न ले जाएँ;\n- `underpaid_check` को अतिरिक्त txids प्राप्त करने की अनुमति दें बिना पहले के क्रेडिट को दोहराए;\n- `paid` और `overpaid` को सफल निपटान की स्थिति के रूप में मानें, जबकि उनके अलग-अलग राशि को बनाए रखें;\n- `underpaid` को अंतिम आंशिक-भुगतान परिणाम के रूप में रखें जब तक कि अधिकारिक API बाद में किसी अन्य स्थिति की रिपोर्ट न करे;\n- `aml_lock` को समीक्षा के लिए मार्गित करें और किसी सामान्य पुन: प्रयास कार्यकर्ता को इसे पूरा करने न दें;\n- जब संक्रमण असंभव हो, संदर्भ गायब हो, या वित्तीय रूप से अस्पष्ट हो, तो भुगतान/पेआउट जानकारी पूछें।\n\nयह सुनिश्चित करने के लिए कि वेबहुक वितरण स्वस्थ दिखाई दे रहा है, अनुसूचित मिलान चलाएँ। अपने स्थानीय टर्मिनल स्थिति और क्रेडिट किए गए राशि की तुलना `/v1/payment/info`, `/v1/static-wallet/transactions`, या `/v1/payout/status/{uuid}` के साथ करें और अंतर पर अलर्ट करें, न कि लेज़र इतिहास को चुपचाप अधिलेखित करें।\n\n## वेबहुक एंडपॉइंट सुरक्षा\n\n- HTTPS की आवश्यकता रखें और कॉलबैक को सार्वजनिक रूप से पहुंच योग्य बनाए रखें; पेमेंट निर्माण के दौरान निजी/लूपबैक कॉलबैक लक्ष्य अस्वीकार किए जाते हैं।\n- एक छोटे अनुरोध-बॉडी सीमा और JSON सामग्री प्रकार लागू करें।\n- महंगे कार्य से पहले रेट-लिमिट करें, लेकिन वैध बर्स्ट और पुनः प्रयास के लिए पर्याप्त हेडरूम छोड़ दें।\n- केवल स्रोत IP द्वारा किसी वेबहुक को कभी अधिकृत न करें। नेटवर्क अलाउलिस्ट गहराई में सुरक्षा हैं; HMAC सत्यापन अनिवार्य है।\n- `sign`, API कुंजी, पते, जब नीति द्वारा आवश्यक हो तो, और व्यक्तिगत मेटाडेटा को एप्लिकेशन लॉग से हटा दें।\n- नियंत्रित घुमाव विंडो के दौरान वर्तमान और स्पष्ट रूप से निर्धारित प्रतिस्थापन कुंजियों दोनों को उपलब्ध रखें; कभी भी अनुमान न लगाएँ कि किसी घटना को किस कुंजी ने साइन किया।\n- अमान्य हस्ताक्षरों पर एक सामान्य त्रुटि संदेश लौटाएँ ताकि एंडपॉइंट कुंजी या खाता ओरेकल न बन सके।"
+  },
+  {
+    "slug": "ai-integration",
+    "locale": "hi",
+    "title": "AI Integration",
+    "description": "Claude, ChatGPT, Cursor, और GitHub Copilot जैसे AI assistants का उपयोग करके 2328.io को अपने application में मिनटों में integrate करें।",
+    "headings": [
+      {
+        "level": 2,
+        "text": "Integrate करने के लिए AI का उपयोग क्यों करें",
+        "slug": "why-use-ai-to-integrate"
+      },
+      {
+        "level": 2,
+        "text": "Machine-readable docs",
+        "slug": "machine-readable-docs"
+      },
+      {
+        "level": 2,
+        "text": "डॉक्यूमेंटेशन MCP सर्वर",
+        "slug": "documentation-mcp-server"
+      },
+      {
+        "level": 3,
+        "text": "MCP टूल्स",
+        "slug": "mcp-tools"
+      },
+      {
+        "level": 3,
+        "text": "MCP संसाधन",
+        "slug": "mcp-resources"
+      },
+      {
+        "level": 3,
+        "text": "MCP प्रॉम्प्ट",
+        "slug": "mcp-prompts"
+      },
+      {
+        "level": 3,
+        "text": "सिफारिश की गई एजेंट वर्कफ़्लो",
+        "slug": "recommended-agent-workflow"
+      },
+      {
+        "level": 2,
+        "text": "Claude या ChatGPT के साथ Quick start",
+        "slug": "quick-start-with-claude-or-chatgpt"
+      },
+      {
+        "level": 3,
+        "text": "Step 1 — Docs प्रदान करें",
+        "slug": "step-1-provide-the-docs"
+      },
+      {
+        "level": 3,
+        "text": "Step 2 — अपना stack describe करें",
+        "slug": "step-2-describe-your-stack"
+      },
+      {
+        "level": 3,
+        "text": "Step 3 — Review और test करें",
+        "slug": "step-3-review-and-test"
+      },
+      {
+        "level": 2,
+        "text": "IDE integrations",
+        "slug": "ide-integrations"
+      },
+      {
+        "level": 3,
+        "text": "Cursor",
+        "slug": "cursor"
+      },
+      {
+        "level": 3,
+        "text": "GitHub Copilot",
+        "slug": "github-copilot"
+      },
+      {
+        "level": 3,
+        "text": "Windsurf / Continue / अन्य assistants",
+        "slug": "windsurf-continue-other-assistants"
+      },
+      {
+        "level": 2,
+        "text": "Claude API (Agent SDK)",
+        "slug": "claude-api-agent-sdk"
+      },
+      {
+        "level": 2,
+        "text": "अच्छी तरह काम करने वाले example prompts",
+        "slug": "example-prompts-that-work-well"
+      },
+      {
+        "level": 2,
+        "text": "AI-assisted integration के लिए best practices",
+        "slug": "best-practices-for-ai-assisted-integration"
+      }
+    ],
+    "markdown": "2328.io documentation **LLM-friendly** बनाई गई है। आप पूरे API reference को किसी भी आधुनिक AI assistant को सौंप सकते हैं और अपनी पसंद की language में — PHP, Node.js, Python, Go, Rust — काम करने वाला integration घंटों के बजाय मिनटों में generate करवा सकते हैं।\n\nयह page बताता है कि इसे efficiently कैसे करें।\n\n## Integrate करने के लिए AI का उपयोग क्यों करें\n\n- **तेज़ onboarding** — boilerplate skip करें, सीधे business logic पर कूदें\n- **सही signing** — AI किसी भी language में HMAC-SHA256 signing को विश्वसनीय रूप से reproduce करता है\n- **Webhook handlers** — out of the box सिग्नेचर verification और idempotent handlers generate करें\n- **Up-to-date** — हमारा `llms-full.txt` हर docs update पर regenerate होता है, इसलिए आपको हमेशा वर्तमान schemas मिलते हैं\n\n## Machine-readable docs\n\nहम [llmstxt.org](https://llmstxt.org) standard के अनुसार तीन endpoints publish करते हैं:\n\n| Endpoint | Purpose |\n|----------|---------|\n| [`/llms.txt`](https://2328.io/llms.txt) | सभी docs का link सहित संक्षिप्त index |\n| [`/llms-full.txt`](https://2328.io/llms-full.txt) | एक single file के रूप में पूर्ण documentation — इसे अपने AI chat में paste करें |\n| [`/md/{locale}/{slug}`](https://2328.io/md/en/payments) | किसी भी page को raw Markdown के रूप में |\n\nप्रत्येक HTML page उसके Markdown संस्करण की ओर इशारा करते हुए `<link rel=\"alternate\" type=\"text/markdown\">` भी expose करता है, ताकि AI crawlers इसे automatically discover कर सकें।\n\n## डॉक्यूमेंटेशन MCP सर्वर\n\n[Model Context Protocol](https://modelcontextprotocol.io) को सपोर्ट करने वाले AI एजेंट सीधे इस से कनेक्ट कर सकते हैं:\n\n```\nhttps://mcp.2328.io/doc\n```\n\nएंडपॉइंट सार्वजनिक है, केवल पढ़ने के लिए है, और किसी मर्चेंट API की आवश्यकता नहीं है। यह केवल डॉक्यूमेंटेशन ज्ञान प्रदान करता है; यह बैलेंस की जांच, पेमेंट बनाने, या फंड मूव करने में सक्षम नहीं है।\n\nजनरल रिमोट-MCP कॉन्फ़िगरेशन:\n\n```json\n{\n  \"mcpServers\": {\n    \"2328-docs\": {\n      \"url\": \"https://mcp.2328.io/doc\"\n    }\n  }\n}\n```\n\nसटीक कॉन्फ़िगरेशन सिंटैक्स MCP क्लाइंट के अनुसार भिन्न हो सकता है। स्ट्रीमेबल HTTP का उपयोग करें और क्लाइंट को ऊपर दिए गए URL पर पॉइंट करें।\n\n### MCP टूल्स\n\n| टूल | जब एक एजेंट इसे उपयोग करे |\n|------|------------------------------|\n| `list_docs` | सभी डॉक्यूमेंटेशन टॉपिक्स और रिसोर्स URI खोजें। |\n| `search_docs` | खंड-स्तरीय उत्तर खोजें, रैंक किए गए अंशों और सीधे संसाधन लिंक के साथ। |\n| `get_doc` | एक पृष्ठ का पूरा पोर्टेबल-मार्कडाउन संस्करण पढ़ें। |\n| `get_integration_guide` | होस्टेड चेकआउट, H2H, सटीक क्रिप्टो इनवॉइस, स्थिर वॉलेट, ऑटो-कन्वर्ट, मैनुअल कन्वर्ट, या पेआउट के लिए एक मार्गदर्शित योजना बनाएं। |\n\nसभी टूल परिणामों में संरचित JSON के साथ-साथ मानव-पठनीय पाठ शामिल हैं। खोज परिणाम `resource_link` आइटम लौटाते हैं ताकि एजेंट केवल उन पृष्ठों को ही प्राप्त कर सकें जिनकी उन्हें आवश्यकता है, पूरी कॉर्पस लोड किए बिना।\n\n### MCP संसाधन\n\n| संसाधन | उद्देश्य |\n|----------|---------|\n| `docs://2328/index` | मशीन-पठनीय सेवा और दस्तावेज़ सूची। |\n| `docs://2328/en/full` | अंग्रेज़ी एकीकरण संदर्भ को साझा कोड स्निपेट्स के साथ पूरा किया गया। |\n| `docs://2328/{locale}/{slug}` | एक स्थानीयकृत पृष्ठ; गायब अनुवाद अंग्रेज़ी में लौटते हैं। |\n\nसंसाधन टेम्पलेट स्थानीयकरण और स्लग पूर्णता का समर्थन करता है, जो संगत ग्राहकों को सही URI खोजने की अनुमति देता है बिना अनुमान लगाए।\n\n### MCP प्रॉम्प्ट\n\n- `integrate-2328` एजेंट को सही गाइड पढ़ने और कार्यान्वयन कोड, परीक्षण, कॉन्फ़िगरेशन, और गो-लाइव चेकलिस्ट बनाने के लिए कहता है।\n- `review-2328-integration` एजेंट से मौजूदा कोड की समीक्षा करने के लिए कहता है, जिसमें साइनिंग, टेनेंट/प्रोजेक्ट स्कोपिंग, दशमलव हैंडलिंग, आईडेम्पोटेंसी, वेबहूक क्रम, अस्पष्ट टाइमआउट और सुलह अंतर शामिल हैं।\n\n### सिफारिश की गई एजेंट वर्कफ़्लो\n\n1. चयनित एकीकरण पैटर्न के लिए `get_integration_guide` का उपयोग करें।\n2. MCP संसाधनों वाली प्रत्येक लिंक की गई पृष्ठ या `get_doc` पढ़ें।\n3. फ्रेमवर्क-विशिष्ट या एज-केस प्रश्नों के लिए `search_docs` का उपयोग करें।\n4. API कॉल से पहले साइनिंग और वेबहुक परीक्षण लागू करें।\n5. परिणाम की समीक्षा `review-2328-integration` के साथ करें।\n6. नियंत्रित वातावरण में छोटे वास्तविक लेन-देन का परीक्षण करें; MCP दस्तावेज़ पहुंच उत्पादन API कनेक्टिविटी साबित नहीं करती।\n\n> **WARNING:** दस्तावेज़ MCP एक एकीकरण ज्ञान स्रोत है, वॉलेट MCP नहीं। कभी भी टूल आर्ग्यूमेंट्स या प्रॉम्प्ट में API कुंजियाँ, भुगतान कुंजियाँ, वेबहुक सीक्रेट, ग्राहक व्यक्तिगत डेटा या उत्पादन पेलोड न चिपकाएँ।\n\n## Claude या ChatGPT के साथ Quick start\n\n### Step 1 — Docs प्रदान करें\n\nएक नया chat खोलें और [`llms-full.txt`](https://2328.io/llms-full.txt) की सामग्री को अपने पहले message के रूप में paste करें, या यदि model इसे fetch कर सकता है तो बस link share करें।\n\n### Step 2 — अपना stack describe करें\n\nAssistant को बताएँ कि आप क्या बना रहे हैं:\n\n```\nI'm building a Laravel 11 application. I need to:\n1. Create a payment for an order (amount in USD, user pays in USDT TRC20)\n2. Handle the webhook and credit the user's balance\n3. Store payment records in a `payments` table\n\nUse the 2328.io API above. Include HMAC signing, webhook signature\nverification, and idempotency.\n```\n\n### Step 3 — Review और test करें\n\nAssistant एक controller, एक service class, और एक webhook handler produce करेगा। Ship करने से पहले:\n\n- Verify करें कि `apiSign()` body को HMAC-SHA256 से **पहले** Base64 के रूप में encode करता है\n- जाँचें कि webhook handlers signatures की तुलना के लिए `hash_equals()` (न कि `===`) call करते हैं\n- सुनिश्चित करें कि handler idempotent है — credit करने से पहले `order_id` / `txid` जाँचें\n- पहले dev environment पर एक छोटे real payment के साथ test करें\n\n> **WARNING:** Signing और webhook verification logic की समीक्षा किए बिना AI-generated payment code कभी ship न करें। ये critical security boundaries हैं।\n\n## IDE integrations\n\n### Cursor\n\nDocs को Cursor settings में एक custom docs source के रूप में जोड़ें:\n\n```\nSettings → Features → Docs → Add new doc\nURL: https://2328.io/api\n```\n\nफिर chat में, अपने प्रश्न के सामने `@2328.io` लगाएँ:\n\n```\n@2328.io generate a webhook handler in Next.js App Router\nwith signature verification and idempotent credit logic\n```\n\n### GitHub Copilot\n\nCopilot Chat `llms-full.txt` को सीधे read कर सकता है:\n\n```\n#fetch https://2328.io/llms-full.txt\n\nUsing the 2328.io API docs above, implement a payout endpoint\nin Express that withdraws USDT BEP20 to a user-supplied address.\n```\n\n### Windsurf / Continue / अन्य assistants\n\nकोई भी assistant जो URL context या file attachment support करता है उसी तरह काम करता है — `llms-full.txt` attach करें और अपने लक्ष्य का वर्णन करें।\n\n## Claude API (Agent SDK)\n\nयदि आप अपना खुद का agent या chatbot बना रहे हैं जिसे 2328.io के साथ interact करना है, तो docs को system prompt में एक बार inject करें:\n\n```python\nfrom anthropic import Anthropic\nimport urllib.request\n\ndocs = urllib.request.urlopen(\n    \"https://2328.io/llms-full.txt\"\n).read().decode()\n\nclient = Anthropic()\n\nresponse = client.messages.create(\n    model=\"claude-opus-4-7\",\n    max_tokens=4096,\n    system=f\"\"\"You are an integration assistant for 2328.io.\nUse the API reference below to answer questions and generate code.\n\n<docs>\n{docs}\n</docs>\"\"\",\n    messages=[\n        {\"role\": \"user\", \"content\": \"Write a Python function that creates a USDT payment\"}\n    ],\n)\n\nprint(response.content[0].text)\n```\n\n> **INFO:** पूर्ण docs file ~15 KB है — किसी भी आधुनिक model के context limit से काफी कम। आप इसे अपनी ओर से cache कर सकते हैं और दिन में एक बार refresh कर सकते हैं।\n\n## अच्छी तरह काम करने वाले example prompts\n\n`llms-full.txt` share करने के बाद इन्हें Claude, ChatGPT, या अपने AI IDE में copy करें:\n\n**Full backend integration:**\n```\nBuild a Node.js + Express service that exposes two routes:\n- POST /checkout → creates a 2328.io payment and returns the payment URL\n- POST /webhook/2328 → verifies the signature and marks the order as paid\nUse TypeScript, Zod for validation, and a simple in-memory store.\n```\n\n**Payout tool:**\n```\nWrite a CLI in Go that takes a currency, network, amount, and address\nand creates a payout via the 2328.io Payout API. Use a separate payout\nAPI key from env. Poll the status endpoint until the payout is completed.\n```\n\n**Static wallet for user deposits:**\n```\nI have a Django app where users deposit USDT TRC20 to top up their balance.\nEach user should have a permanent deposit address. Implement this using\n2328.io static wallets, including the webhook handler that credits their\nbalance when a deposit arrives.\n```\n\n## AI-assisted integration के लिए best practices\n\n- **`llms-full.txt` से शुरू करें** — यह LLM context के लिए designed है, कोई boilerplate नहीं\n- **अपने stack के बारे में specific रहें** — framework, language version, ORM\n- **Tests के लिए कहें** — AI signing logic के लिए unit tests generate करने में अच्छा है\n- **Error handling को double-check करें** — AI कभी-कभी failure paths को skip कर देता है\n- **सिग्नेचर code की manually समीक्षा करें** — यह एकमात्र हिस्सा है जो *बिल्कुल* सही होना *चाहिए*\n- **समय-समय पर refresh करें** — यदि हमारा API बदलता है, तो `llms-full.txt` को फिर से fetch करें और re-prompt करें"
+  },
+  {
+    "slug": "payments",
+    "locale": "hi",
+    "title": "Payment API",
+    "description": "2328.io Payment API के साथ क्रिप्टोकरेंसी भुगतान session बनाएँ और प्रबंधित करें।",
+    "headings": [
+      {
+        "level": 2,
+        "text": "भुगतान बनाएँ",
+        "slug": "create-payment"
+      },
+      {
+        "level": 3,
+        "text": "Request parameters",
+        "slug": "request-parameters"
+      },
+      {
+        "level": 3,
+        "text": "Response",
+        "slug": "response"
+      },
+      {
+        "level": 2,
+        "text": "होस्टेड चेकआउट, H2H, और सही क्रिप्टो राशि",
+        "slug": "hosted-checkout-h2h-and-exact-crypto-amounts"
+      },
+      {
+        "level": 3,
+        "text": "होस्टेड चेकआउट के साथ भुगतानकर्ता का चयन",
+        "slug": "hosted-checkout-with-payer-choice"
+      },
+      {
+        "level": 3,
+        "text": "डायरेक्ट-एड्रेस H2H इनवॉइस",
+        "slug": "direct-address-h2h-invoice"
+      },
+      {
+        "level": 3,
+        "text": "सटीक क्रिप्टो राशि के लिए चालान",
+        "slug": "invoice-for-an-exact-crypto-amount"
+      },
+      {
+        "level": 2,
+        "text": "इडेम्पोटेंसी और पुनः प्रयास",
+        "slug": "idempotency-and-retries"
+      },
+      {
+        "level": 2,
+        "text": "भुगतान किनारे मामले",
+        "slug": "payment-edge-cases"
+      },
+      {
+        "level": 2,
+        "text": "भुगतान की जानकारी",
+        "slug": "payment-info"
+      },
+      {
+        "level": 3,
+        "text": "Request parameters",
+        "slug": "request-parameters-1"
+      },
+      {
+        "level": 2,
+        "text": "भुगतान सूची",
+        "slug": "payment-list"
+      },
+      {
+        "level": 3,
+        "text": "Request parameters",
+        "slug": "request-parameters-2"
+      }
+    ],
+    "markdown": "Payment API आपको भुगतान session बनाने, customer को hosted checkout पर redirect करने, और भुगतान status track करने की सुविधा देता है।\n\n## भुगतान बनाएँ\n\nएक भुगतान session बनाता है और customer को pay करने के लिए एक URL लौटाता है।\n\n### Request parameters\n\n| Field | Type | आवश्यक | Description | Values |\n|-------|------|----------|-------------|--------|\n| `amount` | decimal | हाँ | currency में भुगतान राशि, जैसे `100.00` |  |\n| `currency` | string | हाँ | Fiat currency (USD, EUR, RUB, …) या क्रिप्टोकरेंसी (USDT, TRX, BTC, …) | `USD`, `EUR`, `RUB`, `KZT`, `UAH`, `UZS`, `USDT`, `USDC`, `BTC`, `ETH`, `GRAM`, `SOL`, `TRX`, `BNB`, `POL`, `LTC`, `DASH`, `DOGE`, `ZEC`, `XRP`, `XMR` |\n| `order_id` | string | हाँ | आपका order ID, जैसे `ORDER-12345` (अधिकतम 128 chars) |  |\n| `to_currency` | string | नहीं | पहले से चुनी हुई क्रिप्टोकरेंसी | `USDT`, `USDC`, `BTC`, `ETH`, `GRAM`, `SOL`, `TRX`, `BNB`, `POL`, `LTC`, `DASH`, `DOGE`, `ZEC`, `XRP`, `XMR` |\n| `network` | string | नहीं\\* | Network code (आवश्यक यदि `to_currency` set है या `currency` एक क्रिप्टोकरेंसी है) | `TRX-TRC20`, `ETH-ERC20`, `BASE`, `BSC-BEP20`, `AVAX-C`, `POL-MATIC`, `TON`, `SOL`, `BTC`, `LTC`, `DASH`, `DOGE`, `ZEC`, `XRP`, `XMR` |\n| `url_return` | string | नहीं | भुगतान के बाद redirect URL, जैसे `https://your-site.com/return` |  |\n| `url_success` | string | नहीं | `url_return` का विकल्प |  |\n| `url_callback` | string | हाँ | webhook notifications के लिए URL, जैसे `https://your-site.com/webhook` |  |\n| `invite_code` | string | नहीं | Referrer code |  |\n| `fee_split` | decimal | नहीं | Merchant fee का वह हिस्सा जो payer पर डाला गया है, 0–100 (%)। 0 = merchant पूरी तरह भरता है, 100 = payer पूरी तरह भरता है। Project-level setting को override करता है। **उदाहरण: `30`** (payer fee का 30% कवर करता है)। |  |\n| `price_markup` | decimal | नहीं | Invoice राशि पर markup या discount, −99 से 100 (%)। Project-level setting को override करता है। **उदाहरण: `5`** (+5%) या `-10` (10% discount)। |  |\n| `description` | string \\| null | नहीं | वैकल्पिक विवरण, अधिकतम 500 अक्षर; उदाहरण: `#client1`। भुगतान का विवरण भुगतान फ़ॉर्म पर भुगतानकर्ता को दिखाई देता है। [लेनदेन का विवरण](/api/general#transaction-description). |  |\n| `ttl_seconds` | int | नहीं | Invoice की वैधता seconds में, `300` (5 मिनट) से `86400` (24 घंटे) तक। इस अवधि के बाद invoice expire हो जाता है और इसका भुगतान नहीं किया जा सकता। Default: `3600` (1 घंटा)। **उदाहरण: `3600`**। |  |\n\n### Response\n\n```json\n{\n  \"state\": 0,\n  \"result\": {\n    \"uuid\": \"abc123-def456-...\",\n    \"order_id\": \"ORDER-12345\",\n    \"description\": \"#client1\",\n    \"amount\": \"100.00\",\n    \"currency\": \"USD\",\n    \"amount_usd\": \"100.00\",\n    \"exchange_rate\": null,\n    \"url\": \"https://2328.io/pay/abc123-def456-...\",\n    \"tg_deeplink\": \"https://t.me/my2328bot?start=pay_abc123-def456-...\",\n    \"expires_at\": \"2026-01-11T21:00:00Z\",\n    \"created_at\": \"2026-01-11T20:00:00Z\",\n    \"payer_currency\": \"USDT\",\n    \"payer_amount\": \"100.50\",\n    \"network\": \"TRX-TRC20\",\n    \"address\": \"TXYZabc123...\",\n    \"payment_status\": \"check\",\n    \"txid\": null,\n    \"payment_amount\": null,\n    \"qr\": \"data:image/png;base64,iVBORw0...\"\n  }\n}\n```\n\n> **INFO:** `description` — सहेजा गया विवरण या `null`, जो नीचे दिए प्रमाणित endpoints लौटाते हैं। [लेनदेन का विवरण](/api/general#transaction-description).\n> \n> `POST /v1/payment`; `POST /v1/payment/info`; `POST /v1/payment/list`.\n\n- भुगतान पूरा करने के लिए customer को `result.url` पर redirect करें।\n- `tg_deeplink` — Telegram MiniApp के माध्यम से भुगतान के लिए Telegram bot deeplink।\n- `qr` — deposit address का Base64-encoded QR code (data URI)। तब उपस्थित रहता है जब address पहले से assigned हो (जब `network`, `to_currency` के साथ set हो, या जब `currency` एक क्रिप्टोकरेंसी हो); अन्यथा `null`।\n- `txid`, `payment_amount` — customer के pay करने तक `null` रहते हैं। On-chain transaction detect होने पर भर जाते हैं। यह कब हुआ जानने के लिए `payment_status: paid` webhook को सुनें।\n- `exchange_rate` — `null` यदि conversion अभी लागू नहीं है (जैसे fiat → crypto rate अभी lock नहीं हुआ है)। Payer currency चुने जाने पर भर जाता है।\n\n> Use your project UUID and the endpoint-appropriate API key from the merchant dashboard.\n\n#### Interactive request: `POST /v1/payment`\n  - `amount` (decimal, required)\n  - `currency` (enum, required): USD,EUR,RUB,KZT,UAH,UZS,USDT,USDC,BTC,ETH,GRAM,SOL,TRX,BNB,POL,LTC,DASH,DOGE,ZEC,XRP,XMR\n  - `order_id` (string, required)\n  - `to_currency` (enum): USDT,USDC,BTC,ETH,GRAM,SOL,TRX,BNB,POL,LTC,DASH,DOGE,ZEC,XRP,XMR\n  - `network` (enum): TRX-TRC20,ETH-ERC20,BASE,BSC-BEP20,AVAX-C,POL-MATIC,TON,SOL,BTC,LTC,DASH,DOGE,ZEC,XRP,XMR\n  - `url_return` (string)\n  - `url_success` (string)\n  - `url_callback` (string, required)\n  - `invite_code` (string)\n  - `fee_split` (decimal)\n  - `price_markup` (decimal)\n  - `description` (string)\n  - `ttl_seconds` (integer)\n\n## होस्टेड चेकआउट, H2H, और सही क्रिप्टो राशि\n\nएक ही एंडपॉइंट तीन अलग-अलग इनवॉइस रूपों का समर्थन करता है। जानबूझकर एक चुनें; उनकी राशि की अर्थव्यवस्था को मिलाएं नहीं।\n\n### होस्टेड चेकआउट के साथ भुगतानकर्ता का चयन\n\n`amount`, `currency`, `order_id`, और `url_callback` भेजें, लेकिन `to_currency` और `network` छोड़ दें। प्रतिक्रिया में `result.url` शामिल है; `address`, `qr`, और कभी-कभी भुगतानकर्ता फ़ील्ड `null` रहते हैं जब तक कि भुगतानकर्ता होस्टेड पेज पर दिशा का चयन नहीं करता।\n\n```json\n{\n  \"amount\": \"125.00\",\n  \"currency\": \"EUR\",\n  \"order_id\": \"ORDER-2026-1042\",\n  \"description\": \"#client1\",\n  \"url_callback\": \"https://merchant.example/webhooks/2328\",\n  \"url_return\": \"https://merchant.example/orders/ORDER-2026-1042\"\n}\n```\n\n### डायरेक्ट-एड्रेस H2H इनवॉइस\n\nदोनों `to_currency` और `network` भेजें। 2328.io API कॉल के दौरान ब्लॉकचेन चालान बनाता है, इसलिए सफल प्रतिक्रिया को ग्राहक को रीडायरेक्ट किए बिना आपके चेकआउट में प्रस्तुत किया जा सकता है।\n\n```json\n{\n  \"amount\": \"100.00\",\n  \"currency\": \"USD\",\n  \"to_currency\": \"USDT\",\n  \"network\": \"TRX-TRC20\",\n  \"order_id\": \"ORDER-2026-1043\",\n  \"description\": \"#client1\",\n  \"url_callback\": \"https://merchant.example/webhooks/2328\"\n}\n```\n\nइन मानों को ठीक वैसे ही प्रस्तुत करें जैसा कि लौटाया गया है:\n\n- `payer_amount` और `payer_currency` — भुगतान निर्देश;\n- `network` और `address` — इस चालान के लिए एकमात्र गंतव्य;\n- `qr` — उसी पते के लिए एक डेटा URI;\n- `expires_at` — चालान की समय सीमा;\n- `url` — एक उपयोगी होस्टेड फॉलबैक जब कस्टम चेकआउट पूरा नहीं हो पाता।\n\n> **DANGER:** कभी भी कोई पता न बनाएं या उसका स्थान न लें, किसी अन्य चालान से कोई पता पुन: उपयोग न करें, या सार्वजनिक स्पॉट मूल्य से `payer_amount` की गणना न करें। API प्रतिक्रिया अधिकारकारी है।\n\n### सटीक क्रिप्टो राशि के लिए चालान\n\nजब चालान स्वयं क्रिप्टो में हो, तब क्रिप्टोकरेंसी को `currency` में डालें:\n\n```json\n{\n  \"amount\": \"25.000000\",\n  \"currency\": \"USDT\",\n  \"network\": \"TRX-TRC20\",\n  \"order_id\": \"ORDER-2026-1044\",\n  \"description\": \"#client1\",\n  \"url_callback\": \"https://merchant.example/webhooks/2328\"\n}\n```\n\nअनुरोधित क्रिप्टो मूल्य `payer_currency` / `payer_amount` में संरक्षित है। सेवा आंतरिक रूप से खाता और दर क्षेत्रों के लिए USD मूल्य भी रख सकती है; उस सटीक क्रिप्टो निर्देश को उस मूल्य से बदलें नहीं। लौटाए गए दशमलव स्ट्रिंग्स को बनाए रखें, जिसमें अंतिम सटीकता शामिल है।\n\nकेवल एक समर्थित नेटवर्क वाली क्रिप्टोकरेंसी के लिए, नेटवर्क स्वचालित रूप से चुना जा सकता है। निर्णायक एकीकरण के लिए स्पष्ट रूप से `network` प्रदान करना फिर भी अनुशंसित है। स्थिरकॉइन जैसी बहु-नेटवर्क संपत्तियों के लिए, इसे हमेशा भेजें।\n\n## इडेम्पोटेंसी और पुनः प्रयास\n\n`order_id` प्रमाणित व्यापारी परियोजना तक सीमित है और निर्माण इडेम्पोटेंसी कुंजी के रूप में कार्य करता है। यदि कोई भुगतान पहले से मौजूद है, तो API उस सत्र को `state: 0` के साथ लौटाता है।\n\n> **WARNING:** एक ही `order_id` के साथ पुनः प्रयास **not** का मतलब “इस चालान को अपडेट करें” है। बदली गई राशि, मुद्रा, कॉलबैक, मार्कअप, TTL, या दिशा फ़ील्ड को अनदेखा किया जा सकता है क्योंकि मौजूदा सत्र लौटाया जाता है। पहले अनुरोध को स्थायी बनाएं और अपने स्वयं के एप्लिकेशन में विरोधाभासी पुनः प्रयासों को अस्वीकार करें।\n\nसिफारिश की गई निर्माण एल्गोरिदम:\n\n1. अपने स्थानीय भुगतान प्रयास और अद्वितीय `order_id` को एक डेटाबेस लेन-देन में डालें।\n2. हस्ताक्षरित API अनुरोध भेजें।\n3. वापसी हुई `uuid` और पूरा उत्तर स्थायी रूप से सहेजें।\n4. यदि HTTP परिणाम खो गया है, तो समान अनुरोध दोबारा प्रयास करें या `/v1/payment/info` को `order_id` द्वारा प्राप्त करें।\n5. केवल इसलिए कि अपस्ट्रीम अनुरोध समय समाप्त हो गया, कभी भी दूसरा स्थानीय आदेश न बनाएं।\n\n## भुगतान किनारे मामले\n\n| स्थिति | सही संचालन |\n|-----------|------------------|\n| `address` / `qr` है `null` | भुगतानकर्ता दिशा आरंभ नहीं की गई है। `url` पर पुनर्निर्देशित करें, या नए `order_id` के साथ सही तरीके से निर्दिष्ट नया H2H इनवॉइस बनाएं। |\n| HTTP `400` सत्यापन त्रुटि | फील्ड-लेवल `errors` पढ़ें; बिना बदले इनपुट को फिर से प्रयास न करें। |\n| HTTP `429` | जिटर वाले घातीय बैकऑफ के साथ पुनः प्रयास करें और वही `order_id` रखें। |\n| HTTP `503` / `direction_disabled` | `/v1/directions` ताज़ा करें; दिशा को अस्थायी रूप से छिपाएं या बाद में पुनः प्रयास करें। |\n| क्लाइंट अनुरोध समय समाप्त | परिणाम को अज्ञात माना जाए। कुछ भी बनाने से पहले `order_id` द्वारा क्वेरी करें। |\n| `awaiting_confirmation` | भुगतानकर्ता का ट्रांज़ैक्शन ऑन-चेन है और पुष्टियों की प्रतीक्षा कर रहा है। `txid` सहेजें, प्रतीक्षा स्थिति दिखाएँ और `paid` / `overpaid` का इंतज़ार करें। |\n| `underpaid_check` | आंशिक घटना को सहेजें और टॉप-अप या बाद की स्थिति का इंतजार करें। जब अधिक txids आएं तो दो बार क्रेडिट न करें। |\n| `underpaid` | अंतिम अधूरे भुगतान की स्थिति। वास्तविक क्रेडिट राशि पर अपने कॉन्फ़िगर किए गए फुलफिलमेंट/मैनुअल-रिव्यु पॉलिसी लागू करें। |\n| `overpaid` | अधिक धन के साथ सफल भुगतान। प्रतिलिपि रहित ढंग से पूरा करें और मिलान/रिफंड पॉलिसी के लिए वास्तविक राशि को सुरक्षित रखें। |\n| `aml_lock` | स्वतः फंड्स जारी या पूरा न करें; इसे अनुपालन/सपोर्ट वर्कफ़्लो में रूट करें। |\n| `cancel` | चालान की अवधि समाप्त या रद्द कर दी गई। यह न समझें कि देर से ऑन-चेन ट्रांसफर असंभव है; किसी भी बाद की घटना को सपोर्ट के साथ मिलाकर मिलान करें। |\n\nब्राउज़र रिटर्न URL केवल नेविगेशन के लिए है। एक ग्राहक इसे बिना भुगतान किए खोल सकता है, भुगतान करने के बाद इसे बंद कर सकता है, या बाद में फिर से चला सकता है। केवल सत्यापित API/वेबहुक स्थिति ही व्यापारी आदेश को निपटा सकती है।\n\n## भुगतान की जानकारी\n\n`uuid` या `order_id` से वर्तमान भुगतान status प्राप्त करें।\n\n### Request parameters\n\n| Field | Type | आवश्यक | Description | Values |\n|-------|------|----------|-------------|--------|\n| `uuid` | string | हाँ\\* | Payment UUID (creation पर `result.uuid` से) |  |\n| `order_id` | string | हाँ\\* | आपका order ID |  |\n\n> **INFO:** `uuid` या `order_id` में से कम से कम एक आवश्यक है।\n\nजब तक भुगतानकर्ता का ट्रांज़ैक्शन नेटवर्क पुष्टियों की प्रतीक्षा में है, प्रतिक्रिया `payment_status: awaiting_confirmation` लौटाती है, जिसमें `txid` पहले से भरा होता है और `confirmations` ऑब्जेक्ट शामिल होता है ([References](/api/references#confirmation-progress) देखें)।\n\n#### Interactive request: `POST /v1/payment/info`\n  - `uuid` (string)\n  - `order_id` (string)\n\n> **INFO:** पुष्टिकरण की प्रगति उपलब्ध होने पर `result.confirmations` लौटाया जाता है। `current` देखी गई पुष्टियों की संख्या है और `required` आवश्यक संख्या है। डेटा उपलब्ध न होने पर यह field शामिल नहीं होता।\n\n```json\n{\n  \"confirmations\": {\n    \"current\": 12,\n    \"required\": 20\n  }\n}\n```\n\n## भुगतान सूची\n\nfiltering और pagination के साथ सभी भुगतानों की सूची प्राप्त करें।\n\n### Request parameters\n\n| Field | Type | आवश्यक | Description | Values |\n|-------|------|----------|-------------|--------|\n| `status` | string | नहीं | भुगतान status के अनुसार filter (देखें [References](/api/references)) | `pending`, `check`, `awaiting_confirmation`, `paid`, `underpaid_check`, `underpaid`, `overpaid`, `cancel` |\n| `date_from` | date | नहीं | प्रारंभिक तिथि (YYYY-MM-DD), जैसे `2026-01-01` |  |\n| `date_to` | date | नहीं | अंतिम तिथि (YYYY-MM-DD), जैसे `2026-01-31` |  |\n| `page` | int | नहीं | Page संख्या, default `1` |  |\n| `per_page` | int | नहीं | प्रति page items, default `15`, अधिकतम `5000` |  |\n\n#### Interactive request: `POST /v1/payment/list`\n  - `status` (enum): pending,check,awaiting_confirmation,paid,underpaid_check,underpaid,overpaid,cancel\n  - `date_from` (string)\n  - `date_to` (string)\n  - `page` (integer)\n  - `per_page` (integer)"
+  },
+  {
+    "slug": "payouts",
+    "locale": "hi",
+    "title": "Payout API",
+    "description": "अपने merchant बैलेंस से किसी भी blockchain address पर निकासी भेजें।",
+    "headings": [
+      {
+        "level": 2,
+        "text": "निकासी बनाएँ",
+        "slug": "create-payout"
+      },
+      {
+        "level": 3,
+        "text": "Request parameters",
+        "slug": "request-parameters"
+      },
+      {
+        "level": 3,
+        "text": "Request examples",
+        "slug": "request-examples"
+      },
+      {
+        "level": 3,
+        "text": "Response example",
+        "slug": "response-example"
+      },
+      {
+        "level": 2,
+        "text": "Payout calculate करें",
+        "slug": "calculate-payout"
+      },
+      {
+        "level": 3,
+        "text": "Request parameters",
+        "slug": "calc-request-parameters"
+      },
+      {
+        "level": 3,
+        "text": "Request example",
+        "slug": "calc-request-example"
+      },
+      {
+        "level": 3,
+        "text": "Response example",
+        "slug": "calc-response-example"
+      },
+      {
+        "level": 2,
+        "text": "Payout information",
+        "slug": "payout-info"
+      },
+      {
+        "level": 2,
+        "text": "Payout status",
+        "slug": "payout-status"
+      },
+      {
+        "level": 3,
+        "text": "Path parameters",
+        "slug": "path-parameters"
+      },
+      {
+        "level": 3,
+        "text": "Response example",
+        "slug": "response-example-1"
+      },
+      {
+        "level": 2,
+        "text": "Response fields",
+        "slug": "response-fields"
+      },
+      {
+        "level": 2,
+        "text": "Payout statuses",
+        "slug": "payout-statuses"
+      },
+      {
+        "level": 2,
+        "text": "Error types",
+        "slug": "error-types"
+      },
+      {
+        "level": 2,
+        "text": "Webhook notifications",
+        "slug": "webhook-notifications"
+      },
+      {
+        "level": 3,
+        "text": "Payload",
+        "slug": "payload"
+      }
+    ],
+    "markdown": "Payout API आपको अपने merchant बैलेंस से किसी भी blockchain address पर programmatically फंड निकालने की सुविधा देता है।\n\n> **WARNING:** सभी Payout endpoints के लिए, आपको `sign` सिग्नेचर generate करने के लिए एक अलग **Payout API key** का उपयोग करना होगा। यह key आपकी सामान्य API key से अलग है और इसे आपके project settings में generate किया जाना चाहिए।\n\n## निकासी बनाएँ\n\nआपके merchant बैलेंस से निकासी request बनाता है।\n\n`POST /v1/payout`\n\n### Request parameters\n\n| Field | Type | आवश्यक | Description |\n|-------|------|----------|-------------|\n| `currency` | string | हाँ | निकासी currency (देखें [References](/api/references)) |\n| `network` | string | हाँ | Network code (देखें [References](/api/references)) |\n| `amount` | string | हाँ | निकासी राशि |\n| `to_address` | string | हाँ | प्राप्तकर्ता का blockchain address |\n| `order_id` | string | नहीं | **Idempotency key** — project के भीतर unique। समान `order_id` के साथ दोहराए गए `POST` से नया payout नहीं बनता — मौजूदा payout वापस लौटाया जाता है |\n| `description` | string \\| null | नहीं | वैकल्पिक विवरण, अधिकतम 500 अक्षर; उदाहरण: `#client1`। [लेनदेन का विवरण](/api/general#transaction-description). |\n| `url_callback` | string | नहीं | payout webhook के लिए URL। इस payout के लिए webhook बंद करने हेतु इसे न दें |\n| `memo` | string \\| null | नहीं | Destination tag / memo. वर्तमान में केवल **TON** और **SOL** networks द्वारा उपयोग किया जाता है; अधिकतम 255 chars |\n| `from_currency` | string | नहीं | Source बैलेंस जिसे payout के समय debit करके स्वतः ही `currency` में convert किया जाएगा। आप अपने बैलेंस को `USDT` जैसी stablecoin में रखते हुए volatile assets (`BTC`, `ETH`, …) में payout कर सकते हैं — आपको खुद volatile crypto रखने की जरूरत नहीं है। USDT बैलेंस से debit करने के लिए `\"USDT\"` pass करें |\n| `fee_option` | string | नहीं | Fees कैसे लगाए जाते हैं। `deduct` (default) — network + platform fees `amount` से घटाए जाते हैं, प्राप्तकर्ता को `amount - fees` मिलता है। `add` — fees ऊपर से जोड़े जाते हैं, merchant से `amount + fees` debit किया जाता है, प्राप्तकर्ता को ठीक `amount` मिलता है |\n\n> **INFO:** **Idempotency.** Project के भीतर, एक payout `order_id` से unique होता है। समान `order_id` के साथ वही `POST` दोबारा भेजना **सुरक्षित** है — API duplicate बनाने के बजाय मौजूदा payout लौटाता है। Production payout के लिए हमेशा एक `order_id` pass करें।\n\n### Request examples\n\n```bash\ncurl -X POST https://api.2328.io/api/v1/payout \\\n  -H \"Content-Type: application/json\" \\\n  -H \"User-Agent: MyShop/1.0 (+https://myshop.example)\" \\\n  -H \"project: YOUR_PROJECT_UUID\" \\\n  -H \"sign: YOUR_HMAC_SIGNATURE\" \\\n  -d '{\"currency\":\"TRX\",\"network\":\"TRX-TRC20\",\"amount\":\"1.00\",\"to_address\":\"TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t\",\"order_id\":\"9ed25264-8be4-439f-acf5-2a8732538d27\",\"description\":\"#client1\",\"url_callback\":\"https://your-site.com/webhook/payout\",\"memo\":null,\"fee_option\":\"deduct\"}'\n```\n\n```php\n<?php\nfunction apiSign(string $body, string $apiKey): string {\n    return hash_hmac('sha256', base64_encode($body), $apiKey);\n}\n\n$project = 'YOUR_PROJECT_UUID';\n$apiKey  = 'YOUR_PAYOUT_API_KEY';\n\n$data = [\n    'currency'     => 'TRX',\n    'network'      => 'TRX-TRC20',\n    'amount'       => '1.00',\n    'to_address'   => 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t',\n    'order_id'     => '9ed25264-8be4-439f-acf5-2a8732538d27',\n    'description'  => '#client1',\n    'url_callback' => 'https://your-site.com/webhook/payout',\n    'memo'         => null,\n    'fee_option'   => 'deduct',\n];\n\n$body = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);\n$sign = apiSign($body, $apiKey);\n\n$ch = curl_init('https://api.2328.io/api/v1/payout');\ncurl_setopt_array($ch, [\n    CURLOPT_RETURNTRANSFER => true,\n    CURLOPT_POST           => true,\n    CURLOPT_POSTFIELDS     => $body,\n    CURLOPT_HTTPHEADER     => [\n        'Content-Type: application/json',\n        'User-Agent: MyShop/1.0 (+https://myshop.example)',\n        \"project: $project\",\n        \"sign: $sign\",\n    ],\n]);\n$response = json_decode(curl_exec($ch), true);\n```\n\n```javascript\nimport { createHmac } from \"crypto\";\n\nfunction apiSign(body, apiKey) {\n  const base64 = Buffer.from(body, \"utf8\").toString(\"base64\");\n  return createHmac(\"sha256\", apiKey).update(base64).digest(\"hex\");\n}\n\nconst PROJECT_UUID    = \"YOUR_PROJECT_UUID\";\nconst PAYOUT_API_KEY  = process.env.PAYOUT_API_KEY;\n\nconst data = {\n  currency:     \"TRX\",\n  network:      \"TRX-TRC20\",\n  amount:       \"1.00\",\n  to_address:   \"TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t\",\n  order_id:     \"9ed25264-8be4-439f-acf5-2a8732538d27\",\n  description:  \"#client1\",\n  url_callback: \"https://your-site.com/webhook/payout\",\n  memo:         null,\n  fee_option:   \"deduct\",\n};\n\nconst body = JSON.stringify(data);\nconst sign = apiSign(body, PAYOUT_API_KEY);\n\nconst res = await fetch(\"https://api.2328.io/api/v1/payout\", {\n  method: \"POST\",\n  headers: {\n    \"Content-Type\": \"application/json\",\n    \"User-Agent\":   \"MyShop/1.0 (+https://myshop.example)\",\n    project:        PROJECT_UUID,\n    sign,\n  },\n  body,\n});\nconst json = await res.json();\n```\n\n```python\nimport json\nimport hmac\nimport hashlib\nimport base64\nimport httpx\n\ndef api_sign(body: str, api_key: str) -> str:\n    b64 = base64.b64encode(body.encode(\"utf-8\")).decode()\n    return hmac.new(api_key.encode(), b64.encode(), hashlib.sha256).hexdigest()\n\nPROJECT_UUID    = \"YOUR_PROJECT_UUID\"\nPAYOUT_API_KEY  = \"YOUR_PAYOUT_API_KEY\"\n\ndata = {\n    \"currency\":     \"TRX\",\n    \"network\":      \"TRX-TRC20\",\n    \"amount\":       \"1.00\",\n    \"to_address\":   \"TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t\",\n    \"order_id\":     \"9ed25264-8be4-439f-acf5-2a8732538d27\",\n    \"description\":  \"#client1\",\n    \"url_callback\": \"https://your-site.com/webhook/payout\",\n    \"memo\":         None,\n    \"fee_option\":   \"deduct\",\n}\n\nbody = json.dumps(data, separators=(\",\", \":\"), ensure_ascii=False)\nsign = api_sign(body, PAYOUT_API_KEY)\n\nr = httpx.post(\n    \"https://api.2328.io/api/v1/payout\",\n    headers={\n        \"Content-Type\": \"application/json\",\n        \"User-Agent\":   \"MyShop/1.0 (+https://myshop.example)\",\n        \"project\":      PROJECT_UUID,\n        \"sign\":         sign,\n    },\n    content=body.encode(\"utf-8\"),\n)\nresponse = r.json()\n```\n\n```go\npackage main\n\nimport (\n    \"bytes\"\n    \"crypto/hmac\"\n    \"crypto/sha256\"\n    \"encoding/base64\"\n    \"encoding/hex\"\n    \"encoding/json\"\n    \"net/http\"\n)\n\nfunc apiSign(body []byte, apiKey string) string {\n    b64 := base64.StdEncoding.EncodeToString(body)\n    h := hmac.New(sha256.New, []byte(apiKey))\n    h.Write([]byte(b64))\n    return hex.EncodeToString(h.Sum(nil))\n}\n\nfunc marshalCanonical(v any) ([]byte, error) {\n    var buf bytes.Buffer\n    enc := json.NewEncoder(&buf)\n    enc.SetEscapeHTML(false)\n    if err := enc.Encode(v); err != nil {\n        return nil, err\n    }\n    return bytes.TrimRight(buf.Bytes(), \"\\n\"), nil\n}\n\ntype CreatePayout struct {\n    Currency    string  `json:\"currency\"`\n    Network     string  `json:\"network\"`\n    Amount      string  `json:\"amount\"`\n    ToAddress   string  `json:\"to_address\"`\n    OrderID     string  `json:\"order_id\"`\n    Description string  `json:\"description\"`\n    URLCallback string  `json:\"url_callback\"`\n    Memo        *string `json:\"memo\"`\n    FeeOption   string  `json:\"fee_option\"`\n}\n\nfunc main() {\n    const projectUUID   = \"YOUR_PROJECT_UUID\"\n    const payoutAPIKey  = \"YOUR_PAYOUT_API_KEY\"\n\n    data := CreatePayout{\n        Currency:    \"TRX\",\n        Network:     \"TRX-TRC20\",\n        Amount:      \"1.00\",\n        ToAddress:   \"TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t\",\n        OrderID:     \"9ed25264-8be4-439f-acf5-2a8732538d27\",\n        Description: \"#client1\",\n        URLCallback: \"https://your-site.com/webhook/payout\",\n        Memo:        nil,\n        FeeOption:   \"deduct\",\n    }\n\n    body, err := marshalCanonical(data)\n    if err != nil {\n        panic(err)\n    }\n    sign := apiSign(body, payoutAPIKey)\n\n    req, _ := http.NewRequest(\"POST\",\n        \"https://api.2328.io/api/v1/payout\",\n        bytes.NewReader(body))\n    req.Header.Set(\"Content-Type\", \"application/json\")\n    req.Header.Set(\"User-Agent\", \"MyShop/1.0 (+https://myshop.example)\")\n    req.Header.Set(\"project\", projectUUID)\n    req.Header.Set(\"sign\", sign)\n\n    resp, err := http.DefaultClient.Do(req)\n    if err != nil {\n        panic(err)\n    }\n    defer resp.Body.Close()\n}\n```\n\n### Response example\n\n```json\n{\n  \"state\": 0,\n  \"result\": {\n    \"uuid\": \"019dea62-1727-72aa-ac2c-eaf2ade193ef\",\n    \"order_id\": \"9ed25264-8be4-439f-acf5-2a8732538d27\",\n    \"description\": \"#client1\",\n    \"status\": \"pending\",\n    \"currency\": \"TRX\",\n    \"network\": \"TRX-TRC20\",\n    \"amount\": \"1.00\",\n    \"merchant_amount\": \"1\",\n    \"network_amount\": \"0.89\",\n    \"amount_usd\": \"0.33\",\n    \"to_address\": \"TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t\",\n    \"memo\": null,\n    \"txid\": null,\n    \"tx_explorer_url\": null,\n    \"block_number\": null,\n    \"error_type\": null,\n    \"created_at\": \"2026-05-02T23:29:50+03:00\",\n    \"updated_at\": \"2026-05-02T23:29:50+03:00\"\n  }\n}\n```\n\n> **INFO:** `description` — सहेजा गया विवरण या `null`, जो नीचे दिए प्रमाणित endpoints लौटाते हैं। [लेनदेन का विवरण](/api/general#transaction-description).\n> \n> `POST /v1/payout`; `POST /v1/payout/info`; `GET /v1/payout/status/{uuid}`.\n\n> **INFO:** **Fees.** Default `fee_option: deduct` — network + platform fees `amount` से घटाए जाते हैं (प्राप्तकर्ता को `amount - fees` मिलता है)। ऊपर से fees लगाने के लिए `fee_option: add` pass करें — प्राप्तकर्ता को ठीक `amount` मिलता है और merchant से `amount + fees` debit किया जाता है।\n\n## Payout calculate करें\n\n**Payout बनाए बिना** और balance debit किए बिना withdrawal amount और fees का estimate देता है। User को confirm करने से पहले उन्हें मिलने (या pay करने) वाली exact amount दिखाने के लिए इसका इस्तेमाल करें।\n\n`POST /v1/payout/calc`\n\n### Request parameters\n\n[Create payout](#create-payout) से identical — same fields, same signing। `description`, `order_id`, `url_callback`, `to_address` और `memo` accept तो होते हैं लेकिन ignore किए जाते हैं: कोई payout persist नहीं होता और कोई callback नहीं भेजा जाता।\n\n`/v1/payout/calc`, `description` को अनदेखा करता है: इससे शुल्क नहीं बदलता और यह न सहेजा जाता है, न लौटाया जाता है।\n\n### Request example\n\n```bash\ncurl -X POST https://api.2328.io/api/v1/payout/calc \\\n  -H \"Content-Type: application/json\" \\\n  -H \"User-Agent: MyShop/1.0 (+https://myshop.example)\" \\\n  -H \"project: YOUR_PROJECT_UUID\" \\\n  -H \"sign: YOUR_HMAC_SIGNATURE\" \\\n  -d '{\"currency\":\"USDT\",\"network\":\"TRX-TRC20\",\"amount\":\"100\",\"fee_option\":\"add\"}'\n```\n\n### Response example\n\n```json\n{\n  \"state\": 0,\n  \"result\": {\n    \"currency\": \"USDT\",\n    \"network\": \"TRX-TRC20\",\n    \"amount\": \"100\",\n    \"fee_option\": \"add\",\n    \"merchant_amount\": \"103.00000000\",\n    \"network_amount\": \"100\",\n    \"total_fee\": \"3.00000000\",\n    \"total_fee_usd\": \"3.00000000\"\n  }\n}\n```\n\n> **INFO:** **Preview only.** यह endpoint read-only है — कोई balance debit नहीं होता और कोई payout record नहीं बनता। UI में fee breakdown दिखाने के लिए जितनी बार जरूरत हो call कर सकते हैं।\n\n## Payout information\n\nSystem `uuid` या अपने `order_id` से मौजूदा payout जानकारी प्राप्त करें।\n\n`POST /v1/payout/info`\n\n- `uuid` — payout बनाते समय `result.uuid` में लौटाया गया payout UUID।\n- `order_id` — payout बनाते समय भेजा गया आपका payout identifier।\n\n`uuid` या `order_id` में से कम से कम एक आवश्यक है। यदि दोनों भेजे जाते हैं, तो उन्हें authenticated project में उसी payout की पहचान करनी चाहिए।\n\n```bash\ncurl -X POST https://api.2328.io/api/v1/payout/info \\\n  -H \"Content-Type: application/json\" \\\n  -H \"User-Agent: MyShop/1.0 (+https://myshop.example)\" \\\n  -H \"project: YOUR_PROJECT_UUID\" \\\n  -H \"sign: YOUR_HMAC_SIGNATURE\" \\\n  -d '{\"order_id\":\"4dfdcc84402b1185b71cbe399321533e\"}'\n```\n\nPayout API key से exact JSON request body पर `sign` calculate करें। Response नीचे दिए status endpoint जैसी ही `result` schema इस्तेमाल करता है।\n\n## Payout status\n\nPayout request का status प्राप्त करें।\n\n`GET /v1/payout/status/{uuid}`\n\n### Path parameters\n\n| Field | Type | आवश्यक | Description |\n|-------|------|----------|-------------|\n| `uuid` | string | हाँ | Payout UUID (creation पर `result.uuid` से) |\n\n### Response example\n\n```json\n{\n  \"state\": 0,\n  \"result\": {\n    \"uuid\": \"019dff1f-0dbd-7277-8d45-271e7775388f\",\n    \"order_id\": \"4dfdcc84402b1185b71cbe399321533e\",\n    \"description\": \"#client1\",\n    \"status\": \"completed\",\n    \"currency\": \"TRX\",\n    \"network\": \"TRX-TRC20\",\n    \"amount\": \"3.00\",\n    \"merchant_amount\": \"3.00\",\n    \"network_amount\": \"3.00\",\n    \"amount_usd\": \"1.04\",\n    \"to_address\": \"THauRv5tcucQRohXg8NiyGTk16DX1XQG5x\",\n    \"memo\": null,\n    \"txid\": \"9242e533703704ef3eaba840f70b4a26333e72c943377ee375fea17badb53def\",\n    \"tx_explorer_url\": \"https://tronscan.org/#/transaction/9242e533703704ef3eaba840f70b4a26333e72c943377ee375fea17badb53def\",\n    \"block_number\": null,\n    \"error_type\": null,\n    \"created_at\": \"2026-05-07T00:08:38+03:00\",\n    \"updated_at\": \"2026-05-07T00:08:54+03:00\",\n    \"confirmations\": {\n      \"current\": 20,\n      \"required\": 20\n    },\n    \"from_currency\": \"USDT\",\n    \"debited_amount\": \"1.050735\",\n    \"debited_currency\": \"USDT\"\n  }\n}\n```\n\n> **INFO:** इस GET request के लिए सिग्नेचर खाली body से compute होता है:\n> `hash_hmac('sha256', base64_encode(''), $apiKey)`\n\n## Response fields\n\n`POST /v1/payout`, `POST /v1/payout/info` और `GET /v1/payout/status/{uuid}` के `result` में लौटाए गए fields:\n\n| Field | Type | Description |\n|-------|------|-------------|\n| `uuid` | string | सिस्टम द्वारा assigned Payout UUID |\n| `order_id` | string | आपका आंतरिक payout identifier (project के भीतर unique) |\n| `description` | string \\| null | वैकल्पिक विवरण, अधिकतम 500 अक्षर; उदाहरण: `#client1`। [लेनदेन का विवरण](/api/general#transaction-description). |\n| `status` | string | वर्तमान payout status (नीचे देखें) |\n| `currency` | string | निकासी currency |\n| `network` | string | Network code |\n| `amount` | string | requested निकासी राशि |\n| `merchant_amount` | string | Merchant बैलेंस से debit की गई राशि |\n| `confirmations` | object (optional) | पुष्टिकरण प्रगति: `current` देखी गई संख्या और `required` आवश्यक संख्या है। उपलब्ध न होने पर field शामिल नहीं होता। |\n| `network_amount` | string | वास्तव में on-chain भेजी गई राशि (network + platform fees के बाद) |\n| `amount_usd` | string | निकासी राशि का USD equivalent |\n| `to_address` | string | प्राप्तकर्ता का blockchain address |\n| `memo` | string \\| null | Destination tag / memo (TON, SOL)। अन्यथा `null` |\n| `txid` | string \\| null | Blockchain transaction hash. transaction भेजे जाने तक `null` |\n| `tx_explorer_url` | string \\| null | ब्लॉकचेन एक्सप्लोरर में ट्रांज़ैक्शन का URL। `txid` न होने या ट्रांसफ़र के आंतरिक P2P होने पर `null`। |\n| `block_number` | int \\| null | Block number जहाँ transaction included था। शामिल होने तक `null` |\n| `error_type` | string \\| null | `status = failed` होने पर failure का कारण (नीचे Error types देखें)। अन्यथा `null` |\n| `created_at` | string (ISO 8601) | Payout creation का समय |\n| `updated_at` | string (ISO 8601) | अंतिम status परिवर्तन का समय |\n| `confirmations` | object | ऑन-चेन पुष्टि प्रगति, `current` / `required`। ट्रांज़ैक्शन प्रसारित होने के बाद मौजूद रहता है ([References](/api/references#confirmation-progress) देखें) |\n| `from_currency` | string \\| null | Auto-conversion का उपयोग होने पर वह source बैलेंस जिससे payout debit हुआ था (जैसे `BTC` payout के लिए `USDT`)। यदि कोई conversion नहीं हुआ तो `null` |\n| `debited_amount` | string \\| null | Conversion के बाद source बैलेंस से वास्तव में debit की गई राशि। केवल auto-conversion के उपयोग पर उपस्थित |\n| `debited_currency` | string \\| null | `debited_amount` की currency — वह बैलेंस जहाँ से फंड debit किए गए |\n\n## Payout statuses\n\n`status` field निम्न values ले सकता है:\n\n| Status | Description |\n|--------|-------------|\n| `pending` | बनाया गया, processing की प्रतीक्षा में |\n| `awaiting_confirmation` | नेटवर्क पर प्रसारित, पुष्टियों की प्रतीक्षा — `txid` भर दिया गया है |\n| `completed` | सफलतापूर्वक पूर्ण — `txid` set है |\n| `failed` | भेजने में त्रुटि — `error_type` देखें |\n| `cancelled` | रद्द कर दिया गया |\n\n## Error types\n\nजब `status = failed` होता है, तो `error_type` field कारण बताता है:\n\n| Code | Description |\n|------|-------------|\n| `aml_risk` | AML risk checks द्वारा payout block (प्राप्तकर्ता address को high-risk के रूप में flag किया गया) |\n\n## Webhook notifications\n\nजब किसी payout का status बदलता है, तो सिस्टम payout बनाते समय pass किए गए `url_callback` URL पर एक `POST` webhook भेजता है। यदि `url_callback` प्रदान नहीं किया गया था, तो उस payout के लिए कोई webhook नहीं भेजा जाता।\n\n- **Method:** `POST`\n- **Content-Type:** `application/json`\n- **Signature:** request body में `sign` field, **Payout API key** के साथ compute किया गया (वही key जो payout request को sign करने के लिए उपयोग की जाती है)।\n\nपेआउट तब webhook भेजता है जब ट्रांज़ैक्शन नेटवर्क पर प्रसारित होता है (`status: awaiting_confirmation`, `txid` भरा हुआ) और फिर `completed` या `failed` होने पर।\n\nPayload, `GET /v1/payout/status/{uuid}` के `result` का अनुसरण करता है, लेकिन `description` को छोड़कर सत्यापन के लिए `sign` जोड़ता है।\n\n### Payload\n\n```json\n{\n  \"uuid\": \"019dff1f-0dbd-7277-8d45-271e7775388f\",\n  \"order_id\": \"4dfdcc84402b1185b71cbe399321533e\",\n  \"status\": \"completed\",\n  \"currency\": \"TRX\",\n  \"network\": \"TRX-TRC20\",\n  \"amount\": \"3.00\",\n  \"merchant_amount\": \"3.00\",\n  \"network_amount\": \"3.00\",\n  \"amount_usd\": \"1.04\",\n  \"to_address\": \"THauRv5tcucQRohXg8NiyGTk16DX1XQG5x\",\n  \"memo\": null,\n  \"txid\": \"9242e533703704ef3eaba840f70b4a26333e72c943377ee375fea17badb53def\",\n  \"tx_explorer_url\": \"https://tronscan.org/#/transaction/9242e533703704ef3eaba840f70b4a26333e72c943377ee375fea17badb53def\",\n  \"block_number\": null,\n  \"error_type\": null,\n  \"created_at\": \"2026-05-07T00:08:38+03:00\",\n  \"updated_at\": \"2026-05-07T00:08:54+03:00\",\n  \"confirmations\": {\n    \"current\": 20,\n    \"required\": 20\n  },\n  \"from_currency\": \"USDT\",\n  \"debited_amount\": \"1.050735\",\n  \"debited_currency\": \"USDT\",\n  \"sign\": \"925ad7bf3d6841864101f7cc2c7e30652e70a06cdb04dbe07a0129480000ce4a\"\n}\n```\n\n> **WARNING:** **सिग्नेचर verify करना.** [payment webhooks](/api/webhooks) के लिए वही algorithm उपयोग करें, लेकिन सामान्य API key के बजाय अपनी **Payout API key** से sign करें। `sign` field हटा दें, बाकी payload को JSON-encode करें, Base64-encode करें, फिर `hash_hmac('sha256', $base64, $payoutApiKey)` compute करें और प्राप्त `sign` से तुलना करें।"
+  },
+  {
+    "slug": "static-wallets",
+    "locale": "hi",
+    "title": "स्टैटिक वॉलेट",
+    "description": "किसी विशिष्ट order या user से जुड़े स्थायी deposit address, recurring और लंबी अवधि के भुगतानों के लिए perfect।",
+    "headings": [
+      {
+        "level": 2,
+        "text": "स्टैटिक वॉलेट बनाएँ",
+        "slug": "create-static-wallet"
+      },
+      {
+        "level": 3,
+        "text": "Request parameters",
+        "slug": "request-parameters"
+      },
+      {
+        "level": 3,
+        "text": "Request example",
+        "slug": "request-example"
+      },
+      {
+        "level": 3,
+        "text": "Response example",
+        "slug": "response-example"
+      },
+      {
+        "level": 2,
+        "text": "वॉलेट जानकारी",
+        "slug": "wallet-info"
+      },
+      {
+        "level": 3,
+        "text": "Request parameters",
+        "slug": "request-parameters-1"
+      },
+      {
+        "level": 3,
+        "text": "Response example",
+        "slug": "response-example-1"
+      },
+      {
+        "level": 2,
+        "text": "वॉलेट सूची",
+        "slug": "wallet-list"
+      },
+      {
+        "level": 3,
+        "text": "Request parameters",
+        "slug": "request-parameters-2"
+      },
+      {
+        "level": 3,
+        "text": "Response example",
+        "slug": "response-example-2"
+      },
+      {
+        "level": 2,
+        "text": "वॉलेट enable / disable करें",
+        "slug": "enable-disable-wallet"
+      },
+      {
+        "level": 3,
+        "text": "Request",
+        "slug": "request"
+      },
+      {
+        "level": 3,
+        "text": "Response example",
+        "slug": "response-example-3"
+      },
+      {
+        "level": 2,
+        "text": "वॉलेट transactions",
+        "slug": "wallet-transactions"
+      },
+      {
+        "level": 3,
+        "text": "Request parameters",
+        "slug": "request-parameters-3"
+      },
+      {
+        "level": 3,
+        "text": "Response example",
+        "slug": "response-example-4"
+      },
+      {
+        "level": 2,
+        "text": "स्टैटिक वॉलेट webhooks",
+        "slug": "static-wallet-webhooks"
+      },
+      {
+        "level": 3,
+        "text": "Webhook payload",
+        "slug": "webhook-payload"
+      },
+      {
+        "level": 3,
+        "text": "Field reference",
+        "slug": "field-reference"
+      },
+      {
+        "level": 2,
+        "text": "Best practices",
+        "slug": "best-practices"
+      },
+      {
+        "level": 2,
+        "text": "लाइफसायकल और आइडेम्पोटेंसी",
+        "slug": "lifecycle-and-idempotency"
+      },
+      {
+        "level": 2,
+        "text": "सक्षम और अक्षम अर्थवत्ता",
+        "slug": "enable-and-disable-semantics"
+      },
+      {
+        "level": 2,
+        "text": "स्थिर वॉलेट के किनारे मामलों",
+        "slug": "static-wallet-edge-cases"
+      },
+      {
+        "level": 2,
+        "text": "सुलह मॉडल",
+        "slug": "reconciliation-model"
+      }
+    ],
+    "markdown": "स्टैटिक वॉलेट क्रिप्टोकरेंसी भुगतान प्राप्त करने के लिए स्थायी address हैं। ये एक विशिष्ट `order_id` से linked होते हैं और `project_id + order_id + currency + network` के संयोजन से unique होते हैं।\n\nस्टैटिक वॉलेट का उपयोग करें इन कामों के लिए:\n\n- एक ही user से recurring deposit\n- User profile पर दिखाए गए लंबी अवधि के payment address\n- High-volume deposit flows जहाँ आप प्रति user एक स्थिर address चाहते हैं\n\n## स्टैटिक वॉलेट बनाएँ\n\n`POST /v1/static-wallet`\n\n### Request parameters\n\n| Field | Type | आवश्यक | Description |\n|-------|------|----------|-------------|\n| `currency` | string | हाँ | क्रिप्टोकरेंसी (USDT, BTC, ETH, इत्यादि) |\n| `network` | string | हाँ | Network code |\n| `order_id` | string | हाँ | आपका order/user ID (अधिकतम 255 chars) |\n| `description` | string \\| null | नहीं | वैकल्पिक विवरण, अधिकतम 500 अक्षर; उदाहरण: `#client1`। [लेनदेन का विवरण](/api/general#transaction-description). |\n| `label` | string | नहीं | वॉलेट label (अधिकतम 255 chars) |\n| `url_callback` | string | हाँ | webhook notifications के लिए URL |\n| `invite_code` | string | नहीं | Referrer code |\n\n### Request example\n\n```json\n{\n  \"currency\": \"USDT\",\n  \"network\": \"TRX-TRC20\",\n  \"order_id\": \"USER-123\",\n  \"description\": \"#client1\",\n  \"label\": \"User deposit #123\",\n  \"url_callback\": \"https://your-site.com/webhook/static\"\n}\n```\n\n### Response example\n\n```json\n{\n  \"state\": 0,\n  \"result\": {\n    \"uuid\": \"019b2265-34d8-7001-a230-8f97de90d481\",\n    \"address\": \"TXYZabc123...\",\n    \"currency\": \"USDT\",\n    \"network\": \"TRX-TRC20\",\n    \"label\": \"User deposit #123\",\n    \"order_id\": \"USER-123\",\n    \"description\": \"#client1\",\n    \"status\": \"active\",\n    \"url\": \"https://go.2328.io/static/019b2265-34d8-7001-a230-8f97de90d481\",\n    \"created_at\": \"2026-01-20T12:00:00Z\",\n    \"qr\": \"data:image/png;base64,iVBORw0...\"\n  }\n}\n```\n\n> **INFO:** `description` — सहेजा गया विवरण या `null`, जो नीचे दिए प्रमाणित endpoints लौटाते हैं। [लेनदेन का विवरण](/api/general#transaction-description).\n> \n> `POST /v1/static-wallet`; `POST /v1/static-wallet/info`; `POST /v1/static-wallet/list`; `POST /v1/static-wallet/transactions`.\n\n## वॉलेट जानकारी\n\n`uuid` या `address` से स्टैटिक वॉलेट जानकारी प्राप्त करें।\n\n`POST /v1/static-wallet/info`\n\n### Request parameters\n\n| Field | Type | आवश्यक | Description |\n|-------|------|----------|-------------|\n| `uuid` | string | हाँ* | स्टैटिक वॉलेट UUID |\n| `address` | string | हाँ* | Blockchain वॉलेट address |\n\n> **INFO:** `uuid` या `address` में से कम से कम एक आवश्यक है।\n\n### Response example\n\n```json\n{\n  \"state\": 0,\n  \"result\": {\n    \"uuid\": \"019b2265-34d8-7001-a230-8f97de90d481\",\n    \"description\": \"#client1\",\n    \"address\": \"TXYZabc123...\",\n    \"currency\": \"USDT\",\n    \"network\": \"TRX-TRC20\",\n    \"status\": \"active\",\n    \"total_received\": \"1250.50\",\n    \"transactions_count\": 3,\n    \"created_at\": \"2026-01-20T12:00:00Z\",\n    \"qr\": \"data:image/png;base64,iVBORw0...\"\n  }\n}\n```\n\n- `total_received` — `currency` में, इस वॉलेट द्वारा प्राप्त सभी deposits का योग।\n- `transactions_count` — अब तक प्राप्त deposits की संख्या।\n- `qr` — deposit address का Base64-encoded QR data URI (स्टैटिक वॉलेट के लिए हमेशा उपस्थित, address creation पर assigned होता है)।\n\n## वॉलेट सूची\n\n`POST /v1/static-wallet/list`\n\n### Request parameters\n\n| Field | Type | आवश्यक | Description |\n|-------|------|----------|-------------|\n| `status` | string | नहीं | status के अनुसार filter (`active`, `inactive`) |\n| `currency` | string | नहीं | currency के अनुसार filter |\n| `network` | string | नहीं | network के अनुसार filter |\n| `order_id` | string | नहीं | order_id के अनुसार filter |\n| `page` | int | नहीं | Page संख्या (default: 1) |\n| `per_page` | int | नहीं | प्रति page items (default: 20, अधिकतम: 100) |\n\n### Response example\n\n```json\n{\n  \"state\": 0,\n  \"result\": {\n    \"items\": [\n      {\n        \"uuid\": \"019b2265-...\",\n        \"description\": \"#client1\",\n        \"address\": \"TXYZabc123...\",\n        \"currency\": \"USDT\",\n        \"network\": \"TRX-TRC20\",\n        \"status\": \"active\",\n        \"total_received\": \"1250.50\",\n        \"transactions_count\": 3\n      }\n    ],\n    \"paginate\": {\n      \"count\": 1,\n      \"current_page\": 1,\n      \"per_page\": 20,\n      \"total\": 1,\n      \"total_pages\": 1,\n      \"has_more\": false\n    }\n  }\n}\n```\n\n## वॉलेट enable / disable करें\n\nटॉगल करें कि स्टैटिक वॉलेट नए भुगतान स्वीकार करता है या नहीं।\n\n`POST /v1/static-wallet/disable`\n\n`POST /v1/static-wallet/enable`\n\n### Request\n\nदोनों endpoints एक single parameter लेते हैं:\n\n```json\n{\n  \"uuid\": \"019b2265-34d8-7001-a230-8f97de90d481\"\n}\n```\n\n### Response example\n\n```json\n{\n  \"state\": 0,\n  \"result\": {\n    \"uuid\": \"019b2265-34d8-7001-a230-8f97de90d481\",\n    \"status\": \"inactive\",\n    \"message\": \"Static wallet disabled successfully\"\n  }\n}\n```\n\n`enable` के लिए, `status` `\"active\"` होता है और `message` `\"Static wallet enabled successfully\"` पढ़ता है।\n\n## वॉलेट transactions\n\nस्टैटिक वॉलेट द्वारा प्राप्त सभी deposits की सूची प्राप्त करें।\n\n`POST /v1/static-wallet/transactions`\n\n### Request parameters\n\n| Field | Type | आवश्यक | Description |\n|-------|------|----------|-------------|\n| `uuid` | string | हाँ | स्टैटिक वॉलेट UUID |\n| `date_from` | date | नहीं | प्रारंभ तिथि (YYYY-MM-DD) |\n| `date_to` | date | नहीं | अंतिम तिथि (YYYY-MM-DD) |\n| `page` | int | नहीं | Page संख्या (default: 1) |\n| `per_page` | int | नहीं | प्रति page items (default: 15, अधिकतम: 5000) |\n\n### Response example\n\n```json\n{\n  \"state\": 0,\n  \"result\": {\n    \"items\": [\n      {\n        \"uuid\": \"abc123-def456-...\",\n        \"order_id\": \"USER-123\",\n        \"description\": \"#client1\",\n        \"amount\": \"100.00\",\n        \"currency\": \"USDT\",\n        \"payment_status\": \"paid\",\n        \"txid\": \"0xabc123def456...\",\n        \"fee_amount\": \"3.00\",\n        \"net_amount\": \"97.00\",\n        \"created_at\": \"2026-01-20T15:30:00Z\"\n      }\n    ],\n    \"paginate\": {\n      \"count\": 1,\n      \"hasPages\": true,\n      \"perPage\": 15,\n      \"page\": 1\n    }\n  }\n}\n```\n\n- `fee_amount` — इस deposit से कटी हुई platform fee, `currency` में।\n- `net_amount` — fee के बाद merchant बैलेंस में जमा की गई राशि।\n\n## स्टैटिक वॉलेट webhooks\n\nजब किसी स्टैटिक वॉलेट पर भुगतान प्राप्त होता है, तो सिस्टम `url_callback` पर एक webhook भेजता है।\n\n> **WARNING:** स्टैटिक वॉलेट के लिए webhook format सामान्य payment webhooks से भिन्न है। विशेष रूप से, स्टैटिक वॉलेट webhooks में एक `merchant_amount` field होता है जिसका उपयोग आपको crediting के लिए करना चाहिए।\n\n### Webhook payload\n\n```json\n{\n  \"uuid\": \"a28b293f-5c76-4053-8062-ae9ca4ab784b\",\n  \"order_id\": \"USER-7666308594\",\n  \"amount\": \"10.00000000\",\n  \"currency\": \"USDT\",\n  \"amount_usd\": \"10.00000000\",\n  \"exchange_rate\": \"1.00000000\",\n  \"payer_currency\": \"USDT\",\n  \"payer_amount\": \"10.00000000\",\n  \"network\": \"TRX-TRC20\",\n  \"address\": \"TMU9Tgpchvgbywkbj5SdC8KJS73t5m3M7G\",\n  \"payment_status\": \"paid\",\n  \"txid\": \"8369ede26a0da05b1bae154b4bb4072eb2453db30ba86b21831902670929454f\",\n  \"tx_explorer_url\": \"https://tronscan.org/#/transaction/8369ede26a0da05b1bae154b4bb4072eb2453db30ba86b21831902670929454f\",\n  \"payment_amount\": \"10.00000000\",\n  \"merchant_amount\": \"9.920000000000000000\",\n  \"created_at\": \"2026-05-09T16:13:04+03:00\",\n  \"confirmations\": {\n    \"current\": 20,\n    \"required\": 20\n  },\n  \"sign\": \"dd958d1405febce670a9a196e9141784b9f2a5f39cd6d1832d6f3f68d0de1e10\"\n}\n```\n\n> **INFO:** स्टैटिक वॉलेट webhooks में `url` या `expires_at` **शामिल नहीं** होते (क्योंकि address स्थायी है, session नहीं)। इनमें `exchange_rate` और `created_at` **शामिल** होते हैं।\n> \n> Webhook में `description` शामिल नहीं होता।\n\n### Field reference\n\n| Field | Type | Description |\n|-------|------|-------------|\n| `uuid` | string | इस deposit के लिए Transaction (invoice) UUID |\n| `order_id` | string | आपका स्टैटिक वॉलेट `order_id` |\n| `amount` | decimal (8 dp) | प्राप्त crypto राशि |\n| `currency` | string | प्राप्त crypto (वॉलेट के `currency` से मेल खाता है) |\n| `amount_usd` | decimal (8 dp) | प्राप्ति के समय USD value |\n| `exchange_rate` | decimal | उपयोग की गई Crypto / USD दर |\n| `payer_currency` | string | स्टैटिक वॉलेट के लिए `currency` के समान |\n| `payer_amount` | decimal (8 dp) | स्टैटिक वॉलेट के लिए `amount` के समान |\n| `network` | string | Blockchain network |\n| `address` | string | स्टैटिक वॉलेट address |\n| `payment_status` | string | ??????? deposit status; ????????? `paid`, ????? AML ?? `aml_lock` ?? ???? ?? ???? automatic credit ???? ???? ????? |\n| `txid` | string | Blockchain transaction hash |\n| `tx_explorer_url` | string \\| null | ब्लॉकचेन एक्सप्लोरर में ट्रांज़ैक्शन का URL। `txid` न होने या ट्रांसफ़र के आंतरिक P2P होने पर `null`। |\n| `payment_amount` | decimal (8 dp) | `amount` के समान |\n| `merchant_amount` | decimal (18 dp) | **Fee deduction के बाद की राशि** — crediting के लिए इसका उपयोग करें |\n| `confirmations` | object (optional) | पुष्टिकरण प्रगति: `current` देखी गई संख्या और `required` आवश्यक संख्या है। उपलब्ध न होने पर field शामिल नहीं होता। |\n| `created_at` | string (ISO 8601) | Deposit कब प्राप्त हुआ |\n| `sign` | string (hex) | Payload का HMAC-SHA256 सिग्नेचर |\n\n## Best practices\n\n- **Unique `order_id`** — प्रत्येक user या order के लिए एक unique `order_id` का उपयोग करें\n- **Idempotency** — डुप्लीकेट credit से बचने के लिए processing से पहले `txid` जाँचें\n- **सिग्नेचर verify करें** — फंड credit करने से पहले हमेशा `sign` सिग्नेचर verify करें\n- **`merchant_amount` का उपयोग करें** — `payment_amount` के बजाय `merchant_amount` के आधार पर users को credit करें\n\n## लाइफसायकल और आइडेम्पोटेंसी\n\nएक स्थिर वॉलेट एक पुन: प्रयोज्य जमा पहचान है, कोई चालान नहीं। इसका कोई अपेक्षित राशि नहीं है और न ही कोई समाप्ति तिथि। एक पता अपने जीवनकाल में किसी भी संख्या में जमा लेनदेन उत्पन्न कर सकता है।\n\nसृजन एक ही व्यापारी परियोजना के लिए आइडेम्पोटेंट है, `order_id`, `currency`, और `network`: मौजूदा वॉलेट लौटाया जाता है। उस ट्युपल को स्थिर रखें और लौटाए गए वॉलेट को सहेजें `uuid`; हर बार जब वही ग्राहक जमा स्क्रीन खोलता है तो नया `order_id` उपयोग न करें।\n\nजमा की आइडेम्पोटेंसी वॉलेट की आइडेम्पोटेंसी से अलग है:\n\n- `order_id` पुन: प्रयोज्य वॉलेट/ग्राहक मैपिंग की पहचान करता है;\n- वॉलेट `uuid` स्थायी वॉलेट रिकॉर्ड की पहचान करता है;\n- वेबहुक `uuid` एक पहचानी गई जमा लेनदेन की पहचान करता है;\n- `txid` ऑन-चेन ट्रांसफर की पहचान करता है और क्रेडिट करने के लिए प्राथमिक डुप्लीकेशन कुंजी है।\n\nप्रक्रियाधीन चेन/नेटवर्क/txid पहचान के लिए एक डेटाबेस अद्वितीयता प्रतिबंध का उपयोग करें और इसे उसी लेनदेन में दावा करें जो ग्राहक के आंतरिक बैलेंस को क्रेडिट करता है।\n\n## सक्षम और अक्षम अर्थवत्ता\n\nवॉलेट को अक्षम करना आवेदन को इसे सक्रिय जमा लक्ष्य के रूप में संसाधित करने से रोकता है; यह पता या उसके इतिहास को मिटाता नहीं है और उपयोगकर्ता द्वारा पहले से भेजे गए ब्लॉकचेन ट्रांसफर को रोक नहीं सकता।\n\n> **DANGER:** कभी भी उपयोगकर्ताओं से न कहें कि निष्क्रिय पते पर भेजे गए फंड अपने आप लौट जाते हैं। ब्लॉकचेन ट्रांसफ़र अपरिवर्तनीय हैं। केवल तभी अक्षम करें जब आप अपने UI से पता हटा चुके हों, और देर से जमा के लिए एक कार्यशील पुनर्प्राप्ति प्रक्रिया बनाए रखें।\n\nफिर से सक्षम करने पर वही वॉलेट पहचान और पता बनाए रखा जाता है। केवल लेबल बदलने के लिए प्रतिस्थापन न बनाएं; लेबल निपटान पहचानकर्ता नहीं हैं।\n\n## स्थिर वॉलेट के किनारे मामलों\n\n| स्थिति | सही प्रबंधन |\n|-----------|------------------|\n| डुप्लिकेट निर्माण अनुरोध | वापस लौटे मौजूदा वॉलेट को स्वीकार करें और नए पते की अपेक्षा करने की बजाय इसके स्थायी ट्यूपल को सत्यापित करें। |\n| एक पते पर कई जमा | प्रत्येक लेन-देन के लिए एक अलग स्थानीय जमा पंक्ति बनाएं `uuid`/`txid`; कभी भी वॉलेट को स्वयं ‘चुकाया गया’ के रूप में चिह्नित न करें। |\n| डुप्लिकेट वेबहुक | पहले ही प्रतिबद्ध txid मिलने के बाद HTTP 200 लौटाएं; फिर कभी क्रेडिट न दें। |\n| पुष्टिकरण में देरी या श्रृंखला का पुनः निरीक्षण | प्रसंस्करण को इडेम्पोटेंट रखें और `/v1/static-wallet/transactions` से मिलान करें। |\n| ऑटो-कन्वर्ट न्यूनतम से कम जमा | पूर्ण हुए `convert` ब्लॉक के बिना स्रोत-मुद्रा का क्रेडिट अपेक्षित है। |\n| ऑटो-कन्वर्ट सफल | स्रोत भुगतान मान और लक्ष्य `convert` परिणाम को अलग-अलग संग्रहित करें। |\n| गलत टोकन या गलत नेटवर्क | एक क्रेडिट न बनाएं। सबूत दर्ज करें और समर्थन/पुनर्प्राप्ति टीम को बढ़ाएं क्योंकि पुनर्प्राप्ति श्रृंखला-विशिष्ट होती है। |\n| मेमो/टैग-आधारित श्रृंखला | प्लेटफ़ॉर्म द्वारा लौटाए गए हर गंतव्य फ़ील्ड को दिखाएँ और प्रमाणित करें; केवल एक पता पर्याप्त नहीं हो सकता जब मेमो आवश्यक हो। |\n| एएमएल लॉक | अधिकारप्राप्त स्थिति अनुपालन प्रक्रिया के माध्यम से जारी नहीं होने तक एंड यूज़र को क्रेडिट न दें। |\n| पता दिखाने के बाद वॉलेट अक्षम | इसे UI से तुरंत हटा दें, लेकिन देर से होने वाले ट्रांसफर के लिए परिचालन अलर्ट की निगरानी जारी रखें। |\n\n## सुलह मॉडल\n\nएक आवधिक कार्य चलाएँ जो `/v1/static-wallet/transactions` के माध्यम से पृष्ठ करेगा, txid द्वारा जमा को अपडेट या सम्मिलित करेगा, और उनके `merchant_amount`, स्थिति, और वैकल्पिक रूपांतरण परिणाम की तुलना आपके आंतरिक लेजर के साथ करेगा। वेबहुक डिलीवरी मिलान को तेज़ बनाना चाहिए, लेकिन मिलान को पूर्ण बनाना आवश्यक है।"
+  },
+  {
+    "slug": "converts",
+    "locale": "hi",
+    "title": "Convert API",
+    "description": "अपने मर्चेंट बैलेंस से सीधे क्रिप्टोकरेंसी कन्वर्ट करें — लाइव प्राइस पाएं और मार्केट प्राइस पर एक्ज़िक्यूट करें।",
+    "headings": [
+      {
+        "level": 2,
+        "text": "कन्वर्जन प्राइस पाना",
+        "slug": "get-conversion-price"
+      },
+      {
+        "level": 3,
+        "text": "रिक्वेस्ट पैरामीटर",
+        "slug": "request-parameters"
+      },
+      {
+        "level": 4,
+        "text": "रिस्पॉन्स फ़ील्ड्स",
+        "slug": "response-fields"
+      },
+      {
+        "level": 2,
+        "text": "कन्वर्ट एक्ज़िक्यूट करना",
+        "slug": "execute-convert"
+      },
+      {
+        "level": 3,
+        "text": "रिक्वेस्ट पैरामीटर",
+        "slug": "request-parameters-1"
+      },
+      {
+        "level": 4,
+        "text": "रिस्पॉन्स फ़ील्ड्स",
+        "slug": "response-fields-1"
+      },
+      {
+        "level": 4,
+        "text": "कन्वर्ट स्टेटस",
+        "slug": "convert-statuses"
+      },
+      {
+        "level": 2,
+        "text": "एरर",
+        "slug": "errors"
+      },
+      {
+        "level": 2,
+        "text": "आगमन भुगतान का स्वचालित रूपांतरण",
+        "slug": "automatic-conversion-of-incoming-payments"
+      },
+      {
+        "level": 3,
+        "text": "ऑटो-कन्वर्ट विफलता और फॉलबैक",
+        "slug": "auto-convert-failure-and-fallback"
+      },
+      {
+        "level": 3,
+        "text": "ऑटो-कन्वर्ट स्वीकृति परीक्षण",
+        "slug": "auto-convert-acceptance-tests"
+      },
+      {
+        "level": 2,
+        "text": "मैनुअल कन्वर्शन एज केस",
+        "slug": "manual-conversion-edge-cases"
+      }
+    ],
+    "markdown": "Convert API आपको आपके मर्चेंट बैलेंस में मौजूद करेंसी के बीच वर्तमान मार्केट प्राइस पर एक्सचेंज करने देता है — वही इंजन जो मर्चेंट डैशबोर्ड के **Swap** टैब को चलाता है, अब आपके बैकएंड से कॉल किया जा सकता है।\n\n> **WARNING:** Convert एंडपॉइंट्स आपकी **सामान्य API key** से साइन किए जाते हैं — वही key जो [Payment API](/api/payments) रिक्वेस्ट के लिए इस्तेमाल होती है, Payout API key **नहीं**। कन्वर्ट को एक्ज़िक्यूट करने से आपका मर्चेंट बैलेंस तुरंत डेबिट और क्रेडिट हो जाता है, इसलिए इस key को उतनी ही सावधानी से संभालें जितनी किसी भी पैसा हिलाने वाली क्रेडेंशियल को।\n\n## कन्वर्जन प्राइस पाना\n\nवर्तमान मार्केट प्राइस पर एक कन्वर्जन के लिए एक इंडिकेटिव प्राइस देता है — इफेक्टिव रेट और परिणामी राशियाँ। कुछ भी डेबिट या रिज़र्व नहीं होता; एक्ज़िक्यूट करने से पहले जितनी बार चाहें कॉल करें।\n\n`POST /v1/convert/price`\n\n### रिक्वेस्ट पैरामीटर\n\n| फ़ील्ड | टाइप | आवश्यक | विवरण | मान |\n|--------|------|--------|-------|-----|\n| `from_currency` | string | हाँ | सोर्स करेंसी | `BTC`, `ETH`, `USDT`, `USDC`, `TRX`, `BNB`, `GRAM`, `SOL`, `POL`, `LTC`, `DASH`, `DOGE`, `ZEC`, `XRP`, `XMR` |\n| `to_currency` | string | हाँ | टारगेट करेंसी। `from_currency` से अलग होनी चाहिए | `USDT`, `USDC`, `BTC`, `ETH`, `TRX`, `BNB`, `GRAM`, `SOL`, `POL`, `LTC`, `DASH`, `DOGE`, `ZEC`, `XRP`, `XMR` |\n| `amount` | decimal | हाँ | कन्वर्ट की जाने वाली राशि, `0` से अधिक |  |\n| `amount_type` | string | हाँ | `amount` किस पक्ष को दर्शाता है | `from`, `to` |\n\n> **INFO:** `amount_type=from` में ठीक `amount` जितनी `from_currency` खर्च होती है। `amount_type=to` में ठीक `amount` जितनी `to_currency` प्राप्त होती है।\n\n**🟢 200 OK** · `application/json`\n\n```json\n{\n  \"state\": 0,\n  \"result\": {\n    \"success\": true,\n    \"from_currency\": \"BTC\",\n    \"to_currency\": \"USDT\",\n    \"amount_type\": \"from\",\n    \"from_amount\": \"0.01000000\",\n    \"to_amount\": \"947.86690000\",\n    \"effective_rate\": \"94786.69000000\",\n    \"from_amount_usd\": \"947.87\",\n    \"to_amount_usd\": \"947.87\"\n  }\n}\n```\n\n#### रिस्पॉन्स फ़ील्ड्स\n\n| फ़ील्ड | टाइप | विवरण |\n|--------|------|-------|\n| `success` | boolean | क्या प्राइस सफलतापूर्वक कैलकुलेट हुआ |\n| `from_currency` | string | सोर्स करेंसी |\n| `to_currency` | string | टारगेट करेंसी |\n| `amount_type` | string | रिक्वेस्ट के `amount_type` को दोहराता है |\n| `from_amount` | string | जो राशि `from_currency` में डेबिट होगी |\n| `to_amount` | string | जो राशि `to_currency` में क्रेडिट होगी |\n| `effective_rate` | string | इस प्राइस पर लागू रेट — `from_currency` की 1 यूनिट, `to_currency` में (इसमें पहले से ही प्लेटफ़ॉर्म की प्राइसिंग शामिल है) |\n| `from_amount_usd` | string \\| null | `from_amount` का USD समतुल्य |\n| `to_amount_usd` | string \\| null | `to_amount` का USD समतुल्य |\n\n- यह प्राइस **केवल इंडिकेटिव** है — प्राइस लेने और एक्ज़िक्यूट करने के बीच मार्केट प्राइस बदल सकता है।\n- यह कॉल किसी भी बैलेंस को डेबिट या रिज़र्व नहीं करती।\n\n> Use your project UUID and the endpoint-appropriate API key from the merchant dashboard.\n\n#### Interactive request: `POST /v1/convert/price`\n  - `from_currency` (enum, required): BTC,ETH,USDT,USDC,TRX,BNB,GRAM,SOL,POL,LTC,DASH,DOGE,ZEC,XRP,XMR\n  - `to_currency` (enum, required): USDT,USDC,BTC,ETH,TRX,BNB,GRAM,SOL,POL,LTC,DASH,DOGE,ZEC,XRP,XMR\n  - `amount` (decimal, required)\n  - `amount_type` (enum, required): from,to\n\n## कन्वर्ट एक्ज़िक्यूट करना\n\nवर्तमान मार्केट प्राइस पर एक कन्वर्जन एक्ज़िक्यूट करता है और आपका मर्चेंट बैलेंस अपडेट करता है। \"प्राइस कन्फर्म करने\" का कोई अलग स्टेप नहीं है — जिस राशि को कन्वर्ट करना है उसके साथ सीधे इस एंडपॉइंट को कॉल करें।\n\n`POST /v1/convert`\n\n> **INFO:** **आइडेम्पोटेंसी।** पहली कॉल के लगभग एक मिनट के अंदर बिल्कुल वही रिक्वेस्ट (वही `from_currency`, `to_currency`, `amount`, `amount_type`) दोहराने पर दूसरा कन्वर्जन बनाने के बजाय मौजूदा कन्वर्जन वापस मिलता है। इस समय-सीमा के बाद, वही रिक्वेस्ट एक नए कन्वर्जन के रूप में माना जाएगा — टाइमआउट पर बिना पिछला रिज़ल्ट चेक किए अंधाधुंध दोबारा कोशिश न करें।\n\n> **WARNING:** यह एंडपॉइंट प्रति कॉलर **प्रति मिनट 10 रिक्वेस्ट** तक सीमित है — सामान्य API रेट लिमिट से सख्त — क्योंकि हर कॉल असली बैलेंस हिलाती है।\n\n### रिक्वेस्ट पैरामीटर\n\n| फ़ील्ड | टाइप | आवश्यक | विवरण | मान |\n|--------|------|--------|-------|-----|\n| `from_currency` | string | हाँ | सोर्स करेंसी | `BTC`, `ETH`, `USDT`, `USDC`, `TRX`, `BNB`, `GRAM`, `SOL`, `POL`, `LTC`, `DASH`, `DOGE`, `ZEC`, `XRP`, `XMR` |\n| `to_currency` | string | हाँ | टारगेट करेंसी। `from_currency` से अलग होनी चाहिए | `USDT`, `USDC`, `BTC`, `ETH`, `TRX`, `BNB`, `GRAM`, `SOL`, `POL`, `LTC`, `DASH`, `DOGE`, `ZEC`, `XRP`, `XMR` |\n| `amount` | decimal | हाँ | कन्वर्ट की जाने वाली राशि, `0` से अधिक |  |\n| `amount_type` | string | हाँ | `amount` किस पक्ष को दर्शाता है | `from`, `to` |\n\n**🟢 200 OK** · `application/json`\n\n```json\n{\n  \"state\": 0,\n  \"result\": {\n    \"id\": 12345,\n    \"type\": \"manual\",\n    \"status\": \"completed\",\n    \"from_currency\": \"BTC\",\n    \"to_currency\": \"USDT\",\n    \"from_amount\": \"0.01000000\",\n    \"requested_from_amount\": \"0.01000000\",\n    \"refund_amount\": null,\n    \"to_amount\": \"947.86690000\",\n    \"exchange_rate\": \"94786.69000000\",\n    \"fee_amount\": \"0.00000000\",\n    \"from_amount_usd\": \"947.87\",\n    \"to_amount_usd\": \"947.87\",\n    \"processed_at\": \"2026-01-20T15:30:24Z\",\n    \"created_at\": \"2026-01-20T15:30:22Z\"\n  }\n}\n```\n\n#### रिस्पॉन्स फ़ील्ड्स\n\n| फ़ील्ड | टाइप | विवरण |\n|--------|------|-------|\n| `id` | int | सिस्टम द्वारा दिया गया कन्वर्ट ऑर्डर ID |\n| `type` | string | इस API के लिए हमेशा `manual` |\n| `status` | string | वर्तमान स्टेटस (नीचे «कन्वर्ट स्टेटस» देखें) |\n| `from_currency` | string | सोर्स करेंसी |\n| `to_currency` | string | टारगेट करेंसी |\n| `from_amount` | string | `from_currency` में डेबिट की गई राशि |\n| `requested_from_amount` | string \\| null | `amount_type = from` होने पर आपकी मूल रूप से अनुरोधित सोर्स राशि। `amount_type = to` होने पर `null` |\n| `refund_amount` | string \\| null | आंशिक निष्पादन के बाद आपको वापस की गई पूर्व-डेबिट राशि का हिस्सा। यदि ऑर्डर पूरी तरह पूरा हुआ तो `null` |\n| `to_amount` | string | `to_currency` में क्रेडिट की गई राशि |\n| `exchange_rate` | string | इस कन्वर्जन पर वास्तव में लागू की गई रेट — `from_currency` की 1 यूनिट, `to_currency` में (इसमें पहले से ही प्लेटफ़ॉर्म की प्राइसिंग शामिल है) |\n| `fee_amount` | string | इस कन्वर्जन पर लिया गया प्लेटफ़ॉर्म फ़ीस, ट्रेड की दिशा के अनुसार `from_currency` या `to_currency` में। यह पहले से ही `exchange_rate` में शामिल है — पारदर्शिता के लिए दिखाया गया है |\n| `from_amount_usd` | string \\| null | `from_amount` का USD समतुल्य |\n| `to_amount_usd` | string \\| null | `to_amount` का USD समतुल्य |\n| `processed_at` | string (ISO 8601) \\| null | जब कन्वर्जन का निष्पादन पूरा हुआ। प्रोसेस होते समय `null` |\n| `created_at` | string (ISO 8601) | जब कन्वर्ट ऑर्डर बनाया गया |\n\n#### कन्वर्ट स्टेटस\n\n| स्टेटस | विवरण |\n|--------|-------|\n| `pending` | बनाया गया, अभी तक मार्केट में नहीं भेजा गया |\n| `processing` | बैलेंस लॉक किया गया, ऑर्डर मार्केट में रखा गया |\n| `completed` | पूरी तरह एक्ज़िक्यूट हुआ — `to_amount` आपके बैलेंस में क्रेडिट हो चुका है |\n| `failed` | एक्ज़िक्यूट नहीं हो सका — पहले डेबिट की गई कोई भी राशि अपने आप रिफ़ंड कर दी गई |\n| `partially_completed` | केवल उन करेंसी पेयर्स के लिए जिनका कोई डायरेक्ट मार्केट नहीं है (एक इंटरमीडिएट करेंसी के ज़रिए रूट किया गया): पहला चरण पूरा हुआ लेकिन दूसरा विफल रहा। आपको `to_currency` की बजाय इंटरमीडिएट करेंसी क्रेडिट की जाती है — अपने मूल लक्ष्य तक पहुँचने के लिए वहाँ से फिर से कन्वर्ट करें |\n\n#### Interactive request: `POST /v1/convert`\n  - `from_currency` (enum, required): BTC,ETH,USDT,USDC,TRX,BNB,GRAM,SOL,POL,LTC,DASH,DOGE,ZEC,XRP,XMR\n  - `to_currency` (enum, required): USDT,USDC,BTC,ETH,TRX,BNB,GRAM,SOL,POL,LTC,DASH,DOGE,ZEC,XRP,XMR\n  - `amount` (decimal, required)\n  - `amount_type` (enum, required): from,to\n\n## एरर\n\nविफल होने पर, रिस्पॉन्स में `state: 1` और एक `error_code` होता है — `/v1/convert/price` और `/v1/convert` दोनों में समान:\n\n**🔴 422 / 400** · `application/json`\n\n```json\n{\n  \"state\": 1,\n  \"error_code\": \"amount_too_small\",\n  \"errors\": {\n    \"amount\": \"Amount is too small for this conversion. Please increase the amount and try again.\"\n  }\n}\n```\n\n| `error_code` | HTTP स्टेटस | विवरण |\n|--------------|-------------|-------|\n| `validation_failed` | 422 | अमान्य या गुम पैरामीटर, या किसी बिज़नेस रूल के कारण अस्वीकृति (जैसे अपर्याप्त बैलेंस) — विवरण के लिए `errors` फ़ील्ड देखें |\n| `amount_too_small` | 422 | `amount` इस करेंसी पेयर के लिए न्यूनतम ट्रेड योग्य साइज़ से कम है |\n| `convert_unavailable` | 400 | अभी कन्वर्जन एक्ज़िक्यूट नहीं किया जा सका (मार्केट डेटा उपलब्ध नहीं है या दोनों करेंसी के बीच कोई रूट नहीं है) — कृपया थोड़ी देर बाद फिर से कोशिश करें |\n| `internal_error` | 400 | रिक्वेस्ट प्रोसेस करते समय एक अप्रत्याशित इंटरनल सर्वर एरर हुआ |\n\n## आगमन भुगतान का स्वचालित रूपांतरण\n\nस्वचलित रूपांतरण इनकमिंग इनवॉइस और स्टेटिक-वॉलेट क्रेडिट्स के लिए एक परियोजना सेटिंग है। इसे मर्चेंट डैशबोर्ड में कॉन्फ़िगर किया जाता है, न कि `/v1/payment` में फ़ील्ड जोड़कर। प्रत्येक नियम एक या अधिक स्रोत मुद्राओं और एक लक्ष्य मुद्रा का चयन करता है।\n\nजब रूपांतरण पूरा हो जाता है, तो भुगतान जानकारी और मर्चेंट वेबहुक्स में शामिल किया जा सकता है:\n\n```json\n{\n  \"payment_amount\": \"0.14800000\",\n  \"merchant_amount\": \"0.146520000000000000\",\n  \"payer_currency\": \"XMR\",\n  \"convert\": {\n    \"to_currency\": \"USDT\",\n    \"rate\": \"323.21000000\",\n    \"amount\": \"47.262015740000000000\"\n  }\n}\n```\n\nराशि डोमेन जानबूझकर अलग हैं:\n\n- `payment_amount` — स्रोत भुगतान मुद्रा में ऑन-चेन क्या पता चला;\n- `merchant_amount` — रूपांतरण से पहले मर्चेंट को सौंपी गई शुद्ध स्रोत राशि;\n- `convert.amount` — `convert.to_currency` में क्रेडिट की गई राशि;\n- `convert.rate` — निष्पादित रूपांतरण दर, कोई मूल्य नहीं जिसे आपको स्थानीय रूप से पुनः गणना करनी चाहिए।\n\n> **WARNING:** `convert` की अनुपस्थिति अर्थपूर्ण है: रूपांतरण पूरा नहीं हुआ हो सकता है, उस स्रोत के लिए कॉन्फ़िगर नहीं किया गया हो सकता है, या स्रोत-मुद्रा क्रेडिट पर लौट गया हो सकता है। कभी भी `/exchange-rates` या सार्वजनिक बाजार मूल्य से लक्ष्य राशि की कल्पना न करें।\n\n### ऑटो-कन्वर्ट विफलता और फॉलबैक\n\nरूपांतरण ब्लॉकचेन भुगतान प्राप्त करने के बाद डाउनस्ट्रीम होता है। बाजार की उपलब्धता, न्यूनतम आदेश आकार, सटीकता सीमा, एक्सचेंज समय समाप्ति और अपर्याप्त निष्पादन योग्य तरलता रूपांतरण को विलंबित या अवरुद्ध कर सकते हैं।\n\n- वैश्विक/परियोजना न्यूनतम से कम जमा राशि रूपांतरण पाइपलाइन को बाइपास करती है और स्रोत मुद्रा को क्रेडिट करती है।\n- अल्पकालिक असफलताओं को असिंक्रोनस रूप से दोबारा प्रयास किया जा सकता है।\n- बड़ी या गैर-व्यापारी योग्य जमा राशि को दोबारा प्रयास नीति समाप्त होने के बाद स्रोत-मुद्रा क्रेडिट में बदल दिया जा सकता है।\n- इसलिए एक भुगतान मान्य हो सकता है भले ही इच्छित लक्ष्य-मुद्रा रूपांतरण नहीं हुआ हो।\n\nआपका एकीकरण पहले सत्यापित भुगतान को सुरक्षित रूप से रखे, फिर भुगतान जानकारी, वैकल्पिक `convert` ब्लॉक, और व्यापारी बैलेंस से वास्तविक क्रेडिट की गई मुद्रा का मिलान करे। अपने खुद के विश्लेषण या सूचना प्रणालियों पर इंतजार करते समय भुगतान वेबहुक की स्वीकृति को अवरुद्ध न करें।\n\n### ऑटो-कन्वर्ट स्वीकृति परीक्षण\n\nकम से कम परीक्षण करें: सफल डायरेक्ट कन्वर्शन, ब्रिज/मल्टी-हॉप कन्वर्शन, न्यूनतम से नीचे धूल, अस्थायी पुनः प्रयास, स्रोत मुद्रा पर फॉलबैक, अत्यल्प भुगतान, अधिक भुगतान, डुप्लिकेट वेबहुक, गायब `convert`, और अस्पष्ट टाइमआउट के बाद सामंजस्य।\n\n## मैनुअल कन्वर्शन एज केस\n\n- `/v1/convert/price` एक संकेतक पूर्वावलोकन है; बाजार की गति निष्पादन परिणाम बदल सकती है।\n- `amount_type: from` स्रोत-पक्ष का अनुरोध ठीक करता है, जबकि `amount_type: to` लक्ष्य-पक्ष की राशि का अनुरोध करता है। पुष्टि UI प्रस्तुत करते समय अर्थ को बदलें नहीं।\n- एक जोड़ी जिसके पास डायरेक्ट मार्केट नहीं है, उसे मध्यवर्ती मुद्रा के माध्यम से मार्गित किया जा सकता है। यदि केवल एक लेग पूरा होता है, तो `partially_completed` मध्यवर्ती क्रेडिट की रिपोर्ट करता है।\n- यदि एक execute कॉल समय समाप्त हो जाता है, तो पुनः प्रयास करने से पहले मेल करें। एक मार्केट ऑर्डर तब भी निष्पादित हो सकता है जब इसका HTTP उत्तर खो गया हो।\n- `failed` को मिलान करने की स्थिति के रूप में मानें, स्थानीय मुआवजा बैलेंस एंट्री लागू करने की अनुमति के रूप में नहीं; प्लेटफ़ॉर्म डेबिट/रिफंड लेखांकन का स्वामित्व रखता है।"
+  },
+  {
+    "slug": "directions",
+    "locale": "hi",
+    "title": "Directions",
+    "description": "Retrieve the list of available deposit and withdrawal directions with their current statuses and fees.",
+    "headings": [
+      {
+        "level": 2,
+        "text": "List directions",
+        "slug": "list-directions"
+      },
+      {
+        "level": 3,
+        "text": "Request example",
+        "slug": "request-example"
+      },
+      {
+        "level": 3,
+        "text": "Response example",
+        "slug": "response-example"
+      },
+      {
+        "level": 3,
+        "text": "Response fields",
+        "slug": "response-fields"
+      },
+      {
+        "level": 3,
+        "text": "Direction statuses",
+        "slug": "direction-statuses"
+      },
+      {
+        "level": 3,
+        "text": "Withdrawal fee types",
+        "slug": "withdrawal-fee-types"
+      }
+    ],
+    "markdown": "The endpoint returns all supported currency + network pairs with their current statuses, limits, and estimated withdrawal fees. Use it to dynamically build a currency selector UI and show users the withdrawal cost upfront.\n\n## List directions\n\n`GET /v1/directions`\n\nNo authentication is required beyond the standard project signature. For a GET request, sign an empty body:\n`hash_hmac('sha256', base64_encode(''), $apiKey)`\n\n> **INFO:** Sign the request with an empty body:\n> `hash_hmac('sha256', base64_encode(''), $apiKey)`\n\n### Request example\n\n```bash\ncurl -X GET https://api.2328.io/api/v1/directions \\\n  -H \"project: YOUR_PROJECT_UUID\" \\\n  -H \"sign: YOUR_HMAC_SIGNATURE\"\n```\n\n### Response example\n\n```json\n{\n  \"state\": 0,\n  \"result\": [\n    {\n      \"network\": \"Tron\",\n      \"currency\": \"USDT\",\n      \"deposit_status\": \"active\",\n      \"withdrawal_status\": \"active\",\n      \"min_deposit\": \"1.000000000000000000\",\n      \"max_deposit\": \"50000.000000000000000000\",\n      \"min_withdrawal\": \"5.000000000000000000\",\n      \"max_withdrawal\": \"50000.000000000000000000\",\n      \"deposit_fee_percent\": \"1.00\",\n      \"withdrawal_fee\": \"2.500000000000000000\",\n      \"withdrawal_fee_type\": \"fixed\"\n    },\n    {\n      \"network\": \"Bitcoin\",\n      \"currency\": \"BTC\",\n      \"deposit_status\": \"inactive\",\n      \"withdrawal_status\": \"active\",\n      \"min_deposit\": \"0.000100000000000000\",\n      \"max_deposit\": \"2.000000000000000000\",\n      \"min_withdrawal\": \"0.000100000000000000\",\n      \"max_withdrawal\": \"2.000000000000000000\",\n      \"deposit_fee_percent\": \"1.00\",\n      \"withdrawal_fee\": null,\n      \"withdrawal_fee_type\": \"estimated\"\n    }\n  ]\n}\n```\n\n### Response fields\n\n| Field | Type | Description |\n|-------|------|-------------|\n| `network` | string | Network name (e.g. `Tron`, `Bitcoin`, `Ethereum`) |\n| `currency` | string | Currency code (e.g. `USDT`, `BTC`, `ETH`) |\n| `deposit_status` | string | Deposit availability status (see below) |\n| `withdrawal_status` | string | Withdrawal availability status (see below) |\n| `min_deposit` | string \\| null | Minimum deposit amount. `null` — no limit |\n| `max_deposit` | string \\| null | Maximum deposit amount. `null` — no limit |\n| `min_withdrawal` | string \\| null | Minimum withdrawal amount. `null` — no limit |\n| `max_withdrawal` | string \\| null | Maximum withdrawal amount. `null` — no limit |\n| `deposit_fee_percent` | string | Effective deposit fee percentage for the authorized project and this direction. For example, `1.00` means 1% |\n| `withdrawal_fee` | string \\| null | Estimated withdrawal fee in the direction's currency. `null` — not available yet |\n| `withdrawal_fee_type` | string | Fee type: `fixed`, `estimated`, or `unknown` (see below) |\n\n### Direction statuses\n\n| Status | Description |\n|--------|-------------|\n| `active` | Direction is fully operational |\n| `inactive` | Temporarily unavailable (maintenance) |\n| `disabled` | Not supported |\n\n> **WARNING:** If `deposit_status` or `withdrawal_status` is anything other than `active`, the corresponding operation will be rejected with a [`direction_disabled`](#direction-disabled-error) error. Use this endpoint to hide unavailable directions in your UI before the user attempts an operation.\n\n### Withdrawal fee types\n\n| Type | Description |\n|------|-------------|\n| `fixed` | Fixed fee amount in the `withdrawal_fee` field |\n| `estimated` | Estimated fee based on the current network fee. The final amount may differ slightly — use [`/v1/payout/calc`](/api/payouts#calculate-payout) for a precise quote |\n| `unknown` | No fee configured for this direction |"
+  },
+  {
+    "slug": "balance",
+    "locale": "hi",
+    "title": "बैलेंस",
+    "description": "Currency के अनुसार merchant accounts और उनके बैलेंस की सूची प्राप्त करें।",
+    "headings": [
+      {
+        "level": 2,
+        "text": "बैलेंस प्राप्त करें",
+        "slug": "get-balance"
+      },
+      {
+        "level": 3,
+        "text": "Response fields",
+        "slug": "response-fields"
+      },
+      {
+        "level": 3,
+        "text": "Response example",
+        "slug": "response-example"
+      }
+    ],
+    "markdown": "Balance endpoint project के सभी merchant accounts को उनके available बैलेंस, USD equivalent, और किसी भी locked राशि के साथ लौटाता है।\n\n## बैलेंस प्राप्त करें\n\nMerchant accounts की सूची लौटाता है। Request में कोई body नहीं होती — सिग्नेचर खाली string पर compute होता है।\n\n### Response fields\n\n`result` के प्रत्येक account में शामिल हैं:\n\n| Field | Type | Description |\n|-------|------|-------------|\n| `uuid` | string | Account UUID |\n| `status` | string | Account status (`active`, `disabled`) |\n| `currency_code` | string | Account currency |\n| `balance` | decimal | उपलब्ध बैलेंस |\n| `balance_usd` | decimal | USD में उपलब्ध बैलेंस |\n| `locked_balance` | decimal | AML के कारण locked राशि |\n\n### Response example\n\n```json\n{\n  \"state\": 0,\n  \"result\": [\n    {\n      \"uuid\": \"abc123-def456-...\",\n      \"status\": \"active\",\n      \"currency_code\": \"USDT\",\n      \"balance\": \"1250.50\",\n      \"balance_usd\": \"1250.50\",\n      \"locked_balance\": \"0.00\"\n    },\n    {\n      \"uuid\": \"def456-abc789-...\",\n      \"status\": \"active\",\n      \"currency_code\": \"BTC\",\n      \"balance\": \"0.01320000\",\n      \"balance_usd\": \"1251.20\",\n      \"locked_balance\": \"0.00000000\"\n    }\n  ]\n}\n```\n\n> Use your project UUID and the endpoint-appropriate API key from the merchant dashboard.\n\n#### Interactive request: `GET /v1/balance`"
+  },
+  {
+    "slug": "exchange-rates",
+    "locale": "hi",
+    "title": "विनिमय दर",
+    "description": "Fiat और क्रिप्टोकरेंसी के बीच वर्तमान विनिमय दर प्राप्त करने के लिए public endpoint।",
+    "headings": [
+      {
+        "level": 2,
+        "text": "विनिमय दर प्राप्त करें",
+        "slug": "get-exchange-rates"
+      },
+      {
+        "level": 3,
+        "text": "Response example",
+        "slug": "response-example"
+      },
+      {
+        "level": 3,
+        "text": "Result को कैसे पढ़ें",
+        "slug": "how-to-read-the-result"
+      },
+      {
+        "level": 2,
+        "text": "PHP example",
+        "slug": "php-example"
+      },
+      {
+        "level": 2,
+        "text": "cURL example",
+        "slug": "curl-example"
+      },
+      {
+        "level": 2,
+        "text": "Crypto pair prices",
+        "slug": "crypto-pair-prices"
+      },
+      {
+        "level": 3,
+        "text": "Response example",
+        "slug": "prices-response-example"
+      },
+      {
+        "level": 3,
+        "text": "Response fields",
+        "slug": "prices-response-fields"
+      },
+      {
+        "level": 3,
+        "text": "cURL example",
+        "slug": "prices-curl-example"
+      }
+    ],
+    "markdown": "Exchange rates endpoint सभी समर्थित currency — fiat (USD, EUR, RUB, इत्यादि) और crypto (BTC, ETH, USDT, इत्यादि) — के बीच वर्तमान विनिमय दरों का एक matrix लौटाता है।\n\n> **INFO:** यह एक **public endpoint** है। इसके लिए authentication की आवश्यकता नहीं होती और न ही `project` या `sign` headers की आवश्यकता होती है।\n\n## विनिमय दर प्राप्त करें\n\n`GET /v1/exchange-rates`\n\n### Response example\n\n```json\n{\n  \"state\": 0,\n  \"result\": {\n    \"USD\": {\n      \"USD\": \"1.00000000\",\n      \"EUR\": \"0.86090000\",\n      \"RUB\": \"78.32190000\",\n      \"BTC\": \"0.00001055\",\n      \"USDT\": \"1.00000000\"\n    },\n    \"BTC\": {\n      \"USD\": \"94786.69000000\",\n      \"EUR\": \"81589.12000000\",\n      \"ETH\": \"29.02345678\",\n      \"USDT\": \"94786.69000000\"\n    }\n  }\n}\n```\n\n### Result को कैसे पढ़ें\n\nResponse एक nested object है: `result[FROM][TO]` `FROM` की 1 unit के `TO` में विनिमय दर है।\n\n- `result[\"USD\"][\"RUB\"] = 78.32` का अर्थ है 1 USD = 78.32 RUB\n- `result[\"BTC\"][\"USD\"] = 94786.69` का अर्थ है 1 BTC = $94,786.69\n\n## PHP example\n\n```php\n<?php\n$ch = curl_init('https://api.2328.io/api/v1/exchange-rates');\ncurl_setopt_array($ch, [ CURLOPT_RETURNTRANSFER => true ]);\n\n$response = json_decode(curl_exec($ch), true);\n\nif ($response['state'] === 0) {\n    $rates = $response['result'];\n    $rubAmount = bcmul(100, $rates['USD']['RUB'], 2);\n    echo \"100 USD = {$rubAmount} RUB\\n\";\n}\n```\n\n## cURL example\n\n```bash\ncurl https://api.2328.io/api/v1/exchange-rates\n```\n\n> **WARNING:** दरें बार-बार update होती हैं लेकिन trading के लिए guaranteed नहीं हैं। Slippage कम करने के लिए payment या payout बनाने से ठीक पहले हमेशा rates को फिर से fetch करें।\n\n## Crypto pair prices\n\n`GET /v1/prices`\n\nPublic price feed for cryptocurrency pairs. No authentication required.\n\nReturns all supported pairs — direct coin→USDT pairs and synthetic cross-pairs via USDT (e.g. TRX→TON). Price already includes the platform markup.\n\n### Response example\n\n```json\n[\n  {\"from\": \"BTC\",  \"to\": \"USDT\", \"price\": \"105234.5\"},\n  {\"from\": \"ETH\",  \"to\": \"USDT\", \"price\": \"3812.08\"},\n  {\"from\": \"USDT\", \"to\": \"USDC\", \"price\": \"1.0012\"},\n  {\"from\": \"TRX\",  \"to\": \"TON\",  \"price\": \"0.000834\"}\n]\n```\n\n### Response fields\n\n| Field | Type | Description |\n|-------|------|-------------|\n| `from` | string | Source currency |\n| `to` | string | Target currency |\n| `price` | string | Rate: how many `to` units per 1 `from` unit |\n\n### cURL example\n\n```bash\ncurl https://api.2328.io/api/v1/prices\n```"
+  }
+]

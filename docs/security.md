@@ -21,8 +21,9 @@
 - Conversion execution has no transport-level retry; ambiguous timeouts require reconciliation.
 - Monetary values are decimal strings. Exponent notation and floating-point conversion are rejected.
 - Strict field sizes, address/network formats, request-size limits and upstream timeouts.
-- Redis-backed OAuth limits and an authenticated MCP limit per principal/IP (600 requests per minute by default).
-- Origin and Host validation on `/mcp`; production startup rejects non-HTTPS public/upstream URLs.
+- Redis-backed OAuth limits, an authenticated MCP limit per principal/IP (600 requests per minute by default) on `/mcp`, and a public per-IP limit (300 requests per minute by default) on `/doc`.
+- Host validation on both `/mcp` and `/doc`, strict Origin validation on `/mcp`, and read-only public CORS (`*`) on `/doc`; production startup rejects non-HTTPS public/documentation/upstream URLs.
+- Public `/doc` exposes bundled read-only documentation only, never calls upstream merchant APIs, and is not advertised under `/.well-known/oauth-protected-resource`.
 - Security response headers, no-store caching and secret redaction in structured logs.
 - Containers run read-only as a non-root user with all Linux capabilities dropped.
 

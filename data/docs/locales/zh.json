@@ -1,0 +1,765 @@
+[
+  {
+    "slug": "general",
+    "locale": "zh",
+    "title": "概述",
+    "description": "与 2328.io 集成加密货币支付处理和提现的技术规范。",
+    "headings": [
+      {
+        "level": 2,
+        "text": "快速开始",
+        "slug": "getting-started"
+      },
+      {
+        "level": 2,
+        "text": "基础 URL",
+        "slug": "base-url"
+      },
+      {
+        "level": 2,
+        "text": "您可以做什么",
+        "slug": "what-you-can-do"
+      },
+      {
+        "level": 2,
+        "text": "频率限制",
+        "slug": "rate-limits"
+      },
+      {
+        "level": 2,
+        "text": "选择正确的集成模式",
+        "slug": "choose-the-right-integration-pattern"
+      },
+      {
+        "level": 2,
+        "text": "积分不变量",
+        "slug": "integration-invariants"
+      },
+      {
+        "level": 2,
+        "text": "建议数据持久化",
+        "slug": "recommended-data-to-persist"
+      },
+      {
+        "level": 2,
+        "text": "交易描述",
+        "slug": "transaction-description"
+      }
+    ],
+    "markdown": "欢迎阅读 2328.io API 文档。本参考文档介绍如何将加密货币支付处理和提现集成到您的应用程序中。\n\n## 快速开始\n\n开始集成的步骤：\n\n1. 在 [2328.io](https://2328.io) 创建商户账户和项目\n2. 从项目设置中获取您的 **project UUID** 和 **API key**\n3. 如果计划使用提现功能，请生成一个独立的 **Payout API key**\n4. 阅读 [Authentication](/api/authentication) 部分，了解如何对请求签名\n5. 进行第一次 [Create Payment](/api/payments) 调用\n\n## 基础 URL\n\n所有生产环境 API 请求均使用以下基础 URL：\n\n```\nhttps://api.2328.io/api\n```\n\n> **WARNING:** 所有请求必须通过 **HTTPS** 发起。未使用 HTTPS 的请求将被阻止。\n\n## 您可以做什么\n\n借助 2328.io API，您可以：\n\n- **接受加密货币支付** — 创建支付会话，并将客户重定向至托管收银台或 Telegram MiniApp\n- **提现资金** — 通过编程方式将商户余额发送到任意区块链地址\n- **查询余额** — 查看每种币种的商户账户余额、美元等值以及因 AML 锁定的金额\n- **使用静态钱包** — 生成与用户或订单绑定的永久存款地址\n- **获取汇率** — 实时获取法币和加密货币交易对的汇率\n- **接收 webhook** — 在支付状态变化时立即收到通知\n\n## 频率限制\n\nAPI 限制为 **每个项目每秒 10 次请求**。超过限制的请求会收到 HTTP `429 Too Many Requests`，请等待后重试。\n\n## 选择正确的集成模式\n\n| 要求 | 推荐图案 | 为什么 |\n|-------------|---------------------|-----|\n| 让客户选择付款方式 | Hosted checkout | 创建付款并重定向至 `result.url`； 2328.io 呈现当前可用的方向。 |\n| 让顾客留在您自己的结账台内 | 直接地址 **H2H** invoice | 创建付款时发送`to_currency`和`network`；渲染返回的`address`、`payer_amount`和`qr`。 |\n| 准确收费 `25 USDT` 或 `0.001 BTC` | 加密货币计价 invoice | 将加密货币放入 `currency`，将精确的小数金额放入 `amount`。 |\n| 为每个用户提供一个可重复使用的充值地址 | Static wallet | 该地址是永久的，可以接收许多独立的存款。 |\n| 将传入资产标准化为一种平衡货币 | Auto-convert | 在仪表板中配置项目规则，并在转换完成时使用 `convert` 结果。 |\n| 兑换现有 merchant 余额 | Manual convert | 使用 `/v1/convert/price` 进行预览，然后使用 `/v1/convert` 执行。 |\n| 将资金发送到区块链地址 | 支出 | 使用单独的付款 API 密钥，首先计算并核对付款状态。 |\n\n> **INFO:** Hosted checkout 和 H2H 是同一支付 API 的两个呈现。 H2H 不会创建较弱或未签名的付款：backend 仍然创建 invoice，2328.io 仍然拥有地址和状态，并且签名的 webhooks 仍然具有权威性settlement。\n\n## 积分不变量\n\n这些规则适用于每个 production 集成：\n\n- **仅后端** — 使 API 密钥远离浏览器、移动应用程序、日志、分析和支持屏幕截图。\n- **十进制字符串** — 以字符串形式发送和存储资金。切勿使用二进制浮点运算对加密货币或汇率进行舍入。\n- **Immutable idempotency keys** — 在第一个请求之前生成 `order_id` 并用它保存完整的请求。具有相同 `order_id` 的 retry 可以返回原始对象，而不是应用更改的字段。\n- **Webhook-first 结算** — 重定向、客户端轮询、用户提供的交易哈希和 HTTP 超时不是付款证明。\n- **验证、删除重复，然后进行变异** — 验证 HMAC，自动声明 idempotency 记录，更新订单/余额一次，并快速返回 HTTP 200。\n- **Reconciliation** — 定期查询付款、静态钱包和付款状态，因此丢失的 webhook 不会留下永久的分歧。\n- **动态可用性** — 使用 `/v1/directions` 验证货币/网络对；支持的资产仍可以暂时禁用一个存款或取款方向。\n- **显式状态策略** — 决定您的产品在上线前如何处理部分付款、超额付款、到期、AML 锁定、转换 fallback 以及不明确的上游超时。\n\n## 建议数据持久化\n\n对于付款，至少存储 `uuid`、`order_id`、原始请求正文、`amount`、`currency`、`payer_currency`、`payer_amount`、 `network`、`address`、`expires_at`、最新`payment_status`、`txid`、`payment_amount`、 `merchant_amount`、可选的 `convert` 块和原始验证的 webhook payload。\n\n对于 static wallets，请将钱包 `uuid`、地址、货币、网络、客户/账户参考、状态和回调 URL 与存款记录分开保存。每笔存款需要有自己的交易`uuid`、`txid`、状态、收到金额、merchant金额和转换结果。\n\n## 交易描述\n\n创建支付、静态钱包或提现时，`description` 为可选字段，接受最多 500 个字符的字符串或 `null`。首尾空白会被移除；空字符串或仅含空白的值会变为 `null`。不安全的标记字符和控制字符会被拒绝，但允许制表符和换行符。\n\n经过身份验证的 API 响应返回已保存的 `description` 或 `null`。静态钱包描述可在 API 和历史记录中查看，公开的静态钱包页面不显示该描述。 支付描述会在支付页面上展示给付款人。\n\nWebhook 不包含 `description`。\n\n`description` 不是幂等性键。在同一项目中，支付和提现重试按 `order_id` 匹配，静态钱包还会匹配 `currency` 和 `network`。重试返回原始描述，不会更新它。不带 `order_id` 的提现会创建新请求。\n\n静态钱包的入金在经过身份验证的交易响应和商户历史记录中继承钱包描述。资金进入商户公共余额后，后续提现时需要再次传入 `description: \"#client1\"`，包括使用 `from_currency` 的提现。该字段独立于钱包的 `label` 和链上的 `memo`。\n\n历史记录在交易行和详情中显示描述。`description` 和 `orderId` 分别执行不区分大小写的子串搜索，并通过 AND 组合。CSV 导出使用商户网页会话，应用 `orderId`、`description`、`dateFrom`、`dateTo`、`category` 和 `project` 筛选条件，导出所有匹配记录，不受分页限制。UTF-8 CSV 包含描述列；表头和标签使用商户的语言。\n\n```http\nGET /merchant/history/export?description=%23client1&dateFrom=2026-09-01&dateTo=2026-09-30&category=transactions&project=Main%20Store\n```"
+  },
+  {
+    "slug": "authentication",
+    "locale": "zh",
+    "title": "身份验证与请求签名",
+    "description": "使用 project UUID 和 API key 通过 HMAC-SHA256 对 API 请求签名。",
+    "headings": [
+      {
+        "level": 2,
+        "text": "API 密钥",
+        "slug": "api-keys"
+      },
+      {
+        "level": 2,
+        "text": "必需的请求头",
+        "slug": "required-headers"
+      },
+      {
+        "level": 2,
+        "text": "签名是如何生成的",
+        "slug": "how-the-signature-works"
+      },
+      {
+        "level": 2,
+        "text": "各语言实现",
+        "slug": "implementations"
+      },
+      {
+        "level": 3,
+        "text": "无请求体的请求（GET）",
+        "slug": "bodyless-requests-get"
+      },
+      {
+        "level": 2,
+        "text": "完整请求示例",
+        "slug": "full-request-example"
+      },
+      {
+        "level": 2,
+        "text": "校验 webhook 签名",
+        "slug": "verifying-webhook-signatures"
+      }
+    ],
+    "markdown": "每个 API 请求（接收方向的 webhook 除外）都必须带上 project UUID 和请求签名。签名用于证明请求来自您本人，并且在传输过程中没有被篡改。\n\n## API 密钥\n\n2328.io 使用 **两套密钥**，签名算法完全相同，但作用范围不同：\n\n| 密钥 | 使用范围 |\n|------|---------|\n| **API key** | 支付、静态钱包、余额、汇率端点，以及支付 / 静态钱包 webhook 的签名校验 |\n| **Payout API key** | 所有 `/v1/payout/*` 端点，以及提现 webhook 的签名校验 |\n\n两套密钥都在 [2328.io](https://2328.io) 的项目设置中创建。下文示例中的 \"API key\" 是通用占位 — 请根据所调用端点替换为正确的密钥。\n\n> **INFO:** **切勿混用** 两套密钥：用普通 API key 签名提现请求（或反之）会返回签名错误。\n\n## 必需的请求头\n\n| 请求头 | 类型 | 必需 | 描述 |\n|--------|------|------|------|\n| `Content-Type` | string | 是 | 始终为 `application/json` |\n| `project` | string | 是 | 您的项目 UUID |\n| `sign` | string | 是 | 使用 API key 计算的请求 HMAC-SHA256 签名 |\n| `User-Agent` | string | 是 | 标识您的应用（例如 `MyShop/1.4 (+https://myshop.example)`）。不带 `User-Agent` 的请求可能会被拦截。 |\n\n## 签名是如何生成的\n\n可以把签名理解为请求体的「指纹」。生成步骤：\n\n1. 将请求体序列化为 JSON（紧凑格式，无多余空白）。\n2. 对该 JSON 进行 Base64 编码。这一步把输入归一化为纯 ASCII — 这样不同语言计算出的 HMAC 才能保持一致。\n3. 使用您的 API key 对 Base64 字符串计算 **HMAC-SHA256**，结果以小写十六进制表示。\n\n对于 **GET** 等没有请求体的请求，对空字符串进行签名即可。\n\n> **INFO:** 对于给定的 API key，空字符串签名始终相同。如果有大量 GET 调用，可以将其缓存。\n\n## 各语言实现\n\n#### php\n\n```php\n<?php\nfunction apiSign(array $data, string $apiKey): string {\n    $json = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);\n    $base64 = base64_encode($json);\n    return hash_hmac('sha256', $base64, $apiKey);\n}\n```\n\n#### js\n\n```js\nimport crypto from \"crypto\";\n\nexport function apiSign(data, apiKey) {\n  const json = JSON.stringify(data);\n  const base64 = Buffer.from(json).toString(\"base64\");\n  return crypto.createHmac(\"sha256\", apiKey).update(base64).digest(\"hex\");\n}\n```\n\n#### ts\n\n```ts\nimport { createHmac } from \"crypto\";\n\nexport function apiSign(data: object, apiKey: string): string {\n  const json = JSON.stringify(data);\n  const base64 = Buffer.from(json).toString(\"base64\");\n  return createHmac(\"sha256\", apiKey).update(base64).digest(\"hex\");\n}\n```\n\n#### python\n\n```python\nimport json\nimport hmac\nimport hashlib\nimport base64\n\ndef api_sign(data: dict, api_key: str) -> str:\n    # ensure_ascii=False keeps non-ASCII characters (Cyrillic, Chinese, …)\n    # as-is. Without it, Python escapes them to \\uXXXX and the signature\n    # diverges from PHP / Node / Go.\n    body = json.dumps(data, separators=(\",\", \":\"), ensure_ascii=False)\n    b64 = base64.b64encode(body.encode(\"utf-8\")).decode()\n    return hmac.new(api_key.encode(), b64.encode(), hashlib.sha256).hexdigest()\n```\n\n#### go\n\n```go\npackage sign\n\nimport (\n    \"bytes\"\n    \"crypto/hmac\"\n    \"crypto/sha256\"\n    \"encoding/base64\"\n    \"encoding/hex\"\n    \"encoding/json\"\n)\n\nfunc ApiSign(data any, apiKey string) (string, error) {\n    // json.Encoder with SetEscapeHTML(false) — without it, Go escapes <, >, &\n    // to \\u003c etc., which breaks compatibility with PHP / Node / Python.\n    var buf bytes.Buffer\n    enc := json.NewEncoder(&buf)\n    enc.SetEscapeHTML(false)\n    if err := enc.Encode(data); err != nil {\n        return \"\", err\n    }\n    // Encoder appends a trailing newline — drop it.\n    body := bytes.TrimRight(buf.Bytes(), \"\\n\")\n\n    b64 := base64.StdEncoding.EncodeToString(body)\n    h := hmac.New(sha256.New, []byte(apiKey))\n    h.Write([]byte(b64))\n    return hex.EncodeToString(h.Sum(nil)), nil\n}\n```\n\n### 无请求体的请求（GET）\n\n对于没有请求体的请求（例如 `GET /v1/payout/status/{uuid}`），对空字符串签名：\n\n#### curl\n\n```curl\nSIGN=$(printf '' | openssl dgst -sha256 -hmac \"$API_KEY\" -hex | awk '{print $NF}')\n```\n\n#### php\n\n```php\n$sign = hash_hmac('sha256', base64_encode(''), $apiKey);\n```\n\n#### js\n\n```js\nimport { createHmac } from \"crypto\";\n\nconst sign = createHmac(\"sha256\", apiKey)\n  .update(Buffer.from(\"\").toString(\"base64\"))\n  .digest(\"hex\");\n```\n\n#### ts\n\n```ts\nimport { createHmac } from \"crypto\";\n\nconst sign: string = createHmac(\"sha256\", apiKey)\n  .update(Buffer.from(\"\").toString(\"base64\"))\n  .digest(\"hex\");\n```\n\n#### python\n\n```python\nimport hmac\nimport hashlib\nimport base64\n\nsign = hmac.new(\n    api_key.encode(),\n    base64.b64encode(b\"\").decode().encode(),\n    hashlib.sha256,\n).hexdigest()\n```\n\n#### go\n\n```go\npackage sign\n\nimport (\n    \"crypto/hmac\"\n    \"crypto/sha256\"\n    \"encoding/base64\"\n    \"encoding/hex\"\n)\n\nfunc EmptyBodySign(apiKey string) string {\n    b64 := base64.StdEncoding.EncodeToString([]byte(\"\"))\n    h := hmac.New(sha256.New, []byte(apiKey))\n    h.Write([]byte(b64))\n    return hex.EncodeToString(h.Sum(nil))\n}\n```\n\n## 完整请求示例\n\n#### curl\n\n```curl\ncurl -X POST https://api.2328.io/api/v1/payment \\\n  -H \"Content-Type: application/json\" \\\n  -H \"User-Agent: MyShop/1.0 (+https://myshop.example)\" \\\n  -H \"project: YOUR_PROJECT_UUID\" \\\n  -H \"sign: YOUR_HMAC_SIGNATURE\" \\\n  -d '{\"amount\":\"100.00\",\"currency\":\"USD\",\"order_id\":\"ORDER-123\",\"description\":\"#client1\"}'\n```\n\n#### php\n\n```php\n<?php\nfunction apiSign(string $body, string $apiKey): string {\n    return hash_hmac('sha256', base64_encode($body), $apiKey);\n}\n\n$project = 'YOUR_PROJECT_UUID';\n$apiKey  = 'YOUR_API_KEY';\n\n$data = [\n    'amount'   => '100.00',\n    'currency' => 'USD',\n    'order_id' => 'ORDER-123',\n    'description' => '#client1',\n];\n\n$body = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);\n$sign = apiSign($body, $apiKey);\n\n$ch = curl_init('https://api.2328.io/api/v1/payment');\ncurl_setopt_array($ch, [\n    CURLOPT_RETURNTRANSFER => true,\n    CURLOPT_POST => true,\n    CURLOPT_POSTFIELDS => $body,\n    CURLOPT_HTTPHEADER => [\n        'Content-Type: application/json',\n        'User-Agent: MyShop/1.0 (+https://myshop.example)',\n        \"project: $project\",\n        \"sign: $sign\",\n    ],\n]);\n\n$response = json_decode(curl_exec($ch), true);\n```\n\n#### js\n\n```js\nimport { createHmac } from \"crypto\";\n\nfunction apiSign(body, apiKey) {\n  const base64 = Buffer.from(body, \"utf8\").toString(\"base64\");\n  return createHmac(\"sha256\", apiKey).update(base64).digest(\"hex\");\n}\n\nconst data = {\n  amount: \"100.00\",\n  currency: \"USD\",\n  order_id: \"ORDER-123\",\n  description: \"#client1\",\n};\n\nconst body = JSON.stringify(data);\nconst sign = apiSign(body, process.env.API_KEY);\n\nconst res = await fetch(\"https://api.2328.io/api/v1/payment\", {\n  method: \"POST\",\n  headers: {\n    \"Content-Type\": \"application/json\",\n    \"User-Agent\": \"MyShop/1.0 (+https://myshop.example)\",\n    project: process.env.PROJECT_UUID,\n    sign,\n  },\n  body,\n});\n\nconst json = await res.json();\n```\n\n#### ts\n\n```ts\nimport { createHmac } from \"crypto\";\n\nfunction apiSign(body: string, apiKey: string): string {\n  const base64 = Buffer.from(body, \"utf8\").toString(\"base64\");\n  return createHmac(\"sha256\", apiKey).update(base64).digest(\"hex\");\n}\n\ntype CreatePaymentBody = {\n  amount: string;\n  currency: string;\n  order_id: string;\n  description?: string | null;\n};\n\ntype CreatePaymentResponse = { state: number; result: unknown };\n\nconst data: CreatePaymentBody = {\n  amount: \"100.00\",\n  currency: \"USD\",\n  order_id: \"ORDER-123\",\n  description: \"#client1\",\n};\n\nconst body = JSON.stringify(data);\nconst sign = apiSign(body, process.env.API_KEY!);\n\nconst res = await fetch(\"https://api.2328.io/api/v1/payment\", {\n  method: \"POST\",\n  headers: {\n    \"Content-Type\": \"application/json\",\n    \"User-Agent\": \"MyShop/1.0 (+https://myshop.example)\",\n    project: process.env.PROJECT_UUID!,\n    sign,\n  },\n  body,\n});\n\nconst json = (await res.json()) as CreatePaymentResponse;\n```\n\n#### python\n\n```python\nimport json\nimport hmac\nimport hashlib\nimport base64\nimport httpx\n\ndef api_sign(body: str, api_key: str) -> str:\n    b64 = base64.b64encode(body.encode(\"utf-8\")).decode()\n    return hmac.new(api_key.encode(), b64.encode(), hashlib.sha256).hexdigest()\n\ndata = {\n    \"amount\": \"100.00\",\n    \"currency\": \"USD\",\n    \"order_id\": \"ORDER-123\",\n    \"description\": \"#client1\",\n}\n\nbody = json.dumps(data, separators=(\",\", \":\"), ensure_ascii=False)\nsign = api_sign(body, API_KEY)\n\nr = httpx.post(\n    \"https://api.2328.io/api/v1/payment\",\n    headers={\n        \"Content-Type\": \"application/json\",\n        \"User-Agent\": \"MyShop/1.0 (+https://myshop.example)\",\n        \"project\": PROJECT_UUID,\n        \"sign\": sign,\n    },\n    content=body.encode(\"utf-8\"),\n)\nresponse = r.json()\n```\n\n#### go\n\n```go\npackage main\n\nimport (\n    \"bytes\"\n    \"crypto/hmac\"\n    \"crypto/sha256\"\n    \"encoding/base64\"\n    \"encoding/hex\"\n    \"encoding/json\"\n    \"net/http\"\n)\n\nfunc ApiSign(body []byte, apiKey string) string {\n    b64 := base64.StdEncoding.EncodeToString(body)\n    h := hmac.New(sha256.New, []byte(apiKey))\n    h.Write([]byte(b64))\n    return hex.EncodeToString(h.Sum(nil))\n}\n\nfunc marshalCanonical(v any) ([]byte, error) {\n    var buf bytes.Buffer\n    enc := json.NewEncoder(&buf)\n    enc.SetEscapeHTML(false)\n    if err := enc.Encode(v); err != nil {\n        return nil, err\n    }\n    return bytes.TrimRight(buf.Bytes(), \"\\n\"), nil\n}\n\nfunc main() {\n    data := struct {\n        Amount   string `json:\"amount\"`\n        Currency string `json:\"currency\"`\n        OrderID  string `json:\"order_id\"`\n        Description string `json:\"description\"`\n    }{\n        Amount:   \"100.00\",\n        Currency: \"USD\",\n        OrderID:  \"ORDER-123\",\n        Description: \"#client1\",\n    }\n\n    body, err := marshalCanonical(data)\n    if err != nil {\n        panic(err)\n    }\n    sign := ApiSign(body, apiKey)\n\n    req, _ := http.NewRequest(\"POST\",\n        \"https://api.2328.io/api/v1/payment\",\n        bytes.NewReader(body))\n    req.Header.Set(\"Content-Type\", \"application/json\")\n    req.Header.Set(\"User-Agent\", \"MyShop/1.0 (+https://myshop.example)\")\n    req.Header.Set(\"project\", projectUUID)\n    req.Header.Set(\"sign\", sign)\n\n    resp, err := http.DefaultClient.Do(req)\n    if err != nil {\n        panic(err)\n    }\n    defer resp.Body.Close()\n}\n```\n\n> **DANGER:** **切勿在客户端代码中暴露您的 API key。** 所有签名必须在您的后端完成。一旦 API key 泄露，任何人都可以完全访问您的商户账户。\n\n## 校验 webhook 签名\n\n当 2328.io 发送 webhook 给您时，使用相同的算法反向校验：\n\n1. 从载荷中取出 `sign` 字段。\n2. 将剩余字段编码为紧凑 JSON（无空白）。\n3. 对结果做 Base64 编码。\n4. 使用对应的密钥计算 `HMAC-SHA256`。\n5. 使用 **恒定时间** 比较函数（`hash_equals`、`crypto.timingSafeEqual`、`hmac.compare_digest`、`subtle.ConstantTimeCompare`、`OpenSSL.fixed_length_secure_compare`）与收到的 `sign` 比较。\n\n签名密钥根据 webhook 来源不同而不同：\n\n| Webhook | 校验密钥 |\n|---------|---------|\n| 支付 / 静态钱包 webhook（`/v1/payment`、`/v1/static-wallet`） | **API key** |\n| 提现 webhook（`/v1/payout`） | **Payout API key** |\n\n> **WARNING:** **常见的校验陷阱。** 您的 JSON 编码器必须产生与发送方**完全相同的字节** — 否则 Base64 会不同，签名也无法匹配。\n> \n> - **Go**：使用 `json.NewEncoder` 并设置 `SetEscapeHTML(false)`。默认的 `json.Marshal` 会将 `<`、`>`、`&` 转义为 `<`，从而破坏签名。\n> - **Python**：在 `json.dumps` 中传入 `ensure_ascii=False`。否则非 ASCII 字符（西里尔字母、中文等）会被转义为 `\\uXXXX`。\n> - **紧凑 JSON**：字段之间不能有空白（在 Python 中使用 `separators=(\",\", \":\")`）。\n> - **字段顺序**（Go）：普通的 `map[string]any` 在重新编码时会随机化键的顺序。请使用 `json.RawMessage`、有序的 struct，或从原始字节中剥离 `sign`。\n> \n> 如果校验始终失败，请自己对载荷运行 `apiSign` — 它必须产生与收到的 `sign` 相同的十六进制字符串。\n\n> **INFO:** **有效的签名并不能防止重放。** 它只能证明 webhook 来自 2328.io — 并不能阻止攻击者稍后重新发送*已捕获*的 webhook。在记账之前，请始终通过 `uuid`（或对静态钱包使用 `txid`）检查幂等性。如果签名缺失或错误，请以 HTTP `401` 拒绝。\n\n完整的代码示例请见 **[Webhook 通知](/api/webhooks#verifying-the-signature)**。重试处理与幂等性规则见 [最佳实践](/api/webhooks#best-practices)。"
+  },
+  {
+    "slug": "references",
+    "locale": "zh",
+    "title": "参考资料",
+    "description": "2328.io API 中使用的网络代码、币种与网络的对应关系以及支付状态值。",
+    "headings": [
+      {
+        "level": 2,
+        "text": "网络代码",
+        "slug": "network-codes"
+      },
+      {
+        "level": 2,
+        "text": "币种与网络的对应关系",
+        "slug": "currency-network-mapping"
+      },
+      {
+        "level": 2,
+        "text": "支付状态",
+        "slug": "payment-statuses"
+      },
+      {
+        "level": 3,
+        "text": "状态处理策略",
+        "slug": "status-handling-policy"
+      },
+      {
+        "level": 2,
+        "text": "提现状态",
+        "slug": "payout-statuses"
+      },
+      {
+        "level": 2,
+        "text": "提现错误类型",
+        "slug": "payout-error-types"
+      },
+      {
+        "level": 2,
+        "text": "确认进度",
+        "slug": "confirmation-progress"
+      }
+    ],
+    "markdown": "本页列出了 API 请求和响应中使用的所有参考值。\n\n## 网络代码\n\n以下代码用于所有出现 `network` 字段的位置：\n\n| 代码 | 网络 |\n|------|------|\n| `TRX-TRC20` | Tron TRC-20 |\n| `BSC-BEP20` | BNB Smart Chain |\n| `ETH-ERC20` | Ethereum (ERC-20) |\n| `BASE` | Base |\n| `AVAX-C` | Avalanche C-Chain |\n| `POL-MATIC` | Polygon (Matic) |\n| `TON` | TON |\n| `BTC` | Bitcoin |\n| `LTC` | Litecoin |\n| `DASH` | Dash |\n| `SOL` | Solana |\n| `DOGE` | Dogecoin |\n| `ZEC` | Zcash |\n| `XRP` | XRP Ledger |\n| `XMR` | Monero |\n\n## 币种与网络的对应关系\n\n每种币种仅在部分网络上可用。请使用此表选择有效的组合：\n\n| 币种 | 允许的网络 |\n|------|-----------|\n| `USDT` | TRX-TRC20, BSC-BEP20, ETH-ERC20, BASE, AVAX-C, POL-MATIC, TON, SOL |\n| `USDC` | BSC-BEP20, ETH-ERC20, BASE, AVAX-C, POL-MATIC, SOL |\n| `BTC` | BTC |\n| `ETH` | ETH-ERC20, BASE |\n| `BNB` | BSC-BEP20 |\n| `TRX` | TRX-TRC20 |\n| `LTC` | LTC |\n| `DASH` | DASH |\n| `GRAM` | TON |\n| `AVAX` | AVAX-C |\n| `POL` | POL-MATIC |\n| `SOL` | SOL |\n| `DOGE` | DOGE |\n| `ZEC` | ZEC |\n| `XRP` | XRP |\n| `XMR` | XMR |\n\n`GRAM` 是 TON 原生货币的规范资产代码。支付、静态钱包和支付创建 API 目前接受旧版 `TON` 输入并将其标准化为 `GRAM`；集成应该存储和处理 API 返回的规范值。 Polygon原生资产为`POL`，其网络代码为`POL-MATIC`。切勿将 `MATIC` 作为网络代码发送。\n\n启用的方向是操作配置，可以独立于该目录进行更改。在呈现选择之前查询 `/v1/directions`；将此表视为有效的代码映射，但不能保证当前每对都已启用。\n\n## 支付状态\n\n支付的 `payment_status` 字段以及 `/v1/payment/list` 过滤参数可取以下值：\n\n| 状态 | 描述 |\n|------|------|\n| `pending` | 已创建，等待初始化 |\n| `check` | 等待客户支付 |\n| `awaiting_confirmation` | 付款人的交易已在网络中可见，正在等待确认 |\n| `paid` | 支付成功 |\n| `underpaid_check` | 支付不足（可补足） |\n| `underpaid` | 支付不足 |\n| `overpaid` | 支付超额（已入账） |\n| `cancel` | 已取消 / 已过期 |\n| `aml_lock` | 交易因 AML 风控被锁定 |\n\n> **INFO:** 监听支付成功时，应同时将 `paid` 和 `overpaid` 视为成功状态，并为客户订单入账。\n\n### 状态处理策略\n\n| 状态 | 履行订单吗？ | 继续等待吗？ | 操作动作 |\n|--------|----------------|-------------------|--------------------|\n| `pending` / `check` | 否 | 是的，直到到期为止 | 显示挂起状态并正常协调。 |\n| `awaiting_confirmation` | 否 | 是，直到确认完成 | 使用 `confirmations` 展示确认中的状态；此时 `txid` 已经已知。 |\n| `underpaid_check` | 默认无 | 是的，充值可以到账 | 幂等地存储每个 txid 并显示剩余付款工作流程。 |\n| `paid` | 是的，一次 | 否 | 从已验证的事件中原子地履行。 |\n| `overpaid` | 是的，一次 | 否 | 履行并保留 merchant 保单的超额/实际金额。 |\n| `underpaid` | 产品特定 | 否 | 应用明确的部分付款/人工审核政策。 |\n| `cancel` | 否 | 否 | 标记已过期/取消，但升级任何后续的链上证据。 |\n| `aml_lock` | 否 | 没有自动履行 | 合规性/支持审查；不自动释放价值。 |\n\n状态描述了平台对付款的看法。它们不会取代您当地的履行状态。存储两者，以便已退款、手动审核或已履行的订单不会被旧的 webhook 损坏。\n\n`/v1/payment/list` 请求过滤器当前接受 `pending`、`check`、`awaiting_confirmation`、`paid`、`underpaid_check`、`underpaid`、 `overpaid` 和 `cancel`。即使其他支付端点可以返回 AML 锁定支付，它也不接受 `aml_lock` 作为过滤器。\n\n## 提现状态\n\n`/v1/payout` 与 `/v1/payout/status/{uuid}` 返回的 `status` 字段可取以下值之一：\n\n| 状态 | 描述 |\n|------|------|\n| `pending` | 已创建，等待处理 |\n| `awaiting_confirmation` | 已广播到网络，等待确认——已填充 `txid` |\n| `completed` | 已成功完成 — `txid` 已设置 |\n| `failed` | 发送失败 — 详情见 `error_type` |\n| `cancelled` | 已取消 |\n\n## 提现错误类型\n\n当提现 `status = failed` 时，`error_type` 字段说明失败原因：\n\n| 代码 | 描述 |\n|------|------|\n| `aml_risk` | 提现被 AML 风控拦截（收款地址被标记为高风险） |\n\n## 确认进度\n\n当交易已经上链但尚未最终确认时，支付信息、代付状态以及两类 webhook 都会包含 `confirmations` 对象：\n\n```json\n\"confirmations\": {\n  \"current\": 3,\n  \"required\": 20\n}\n```\n\n| 字段 | 类型 | 说明 |\n|-------|------|-------------|\n| `current` | int | 构建该负载时统计到的确认数 |\n| `required` | int | 该网络在资金被视为最终确认前所需的确认数 |\n\n在交易哈希未知之前不会返回该对象，且 `required` 取决于网络——请从负载中读取，而不要在代码中写死。\n\n> **WARNING:** `confirmations` 只是供界面展示的进度信息。结算只由状态标识——支付为 `paid` / `overpaid`，代付为 `completed`——绝不能依据 `current >= required` 判断。"
+  },
+  {
+    "slug": "webhooks",
+    "locale": "zh",
+    "title": "Webhook 通知",
+    "description": "通过 HMAC 签名的 webhook 实时接收支付与提现状态更新。",
+    "headings": [
+      {
+        "level": 2,
+        "text": "请求格式",
+        "slug": "request-format"
+      },
+      {
+        "level": 2,
+        "text": "载荷",
+        "slug": "payload"
+      },
+      {
+        "level": 3,
+        "text": "支付成功",
+        "slug": "successful-payment"
+      },
+      {
+        "level": 3,
+        "text": "等待确认",
+        "slug": "awaiting-confirmation"
+      },
+      {
+        "level": 3,
+        "text": "已取消 / 失败的支付",
+        "slug": "cancelled--failed-payment"
+      },
+      {
+        "level": 3,
+        "text": "字段说明",
+        "slug": "field-reference"
+      },
+      {
+        "level": 2,
+        "text": "验证签名",
+        "slug": "verifying-the-signature"
+      },
+      {
+        "level": 2,
+        "text": "提现 webhook",
+        "slug": "payout-webhooks"
+      },
+      {
+        "level": 3,
+        "text": "载荷",
+        "slug": "payload-1"
+      },
+      {
+        "level": 3,
+        "text": "字段说明",
+        "slug": "field-reference-1"
+      },
+      {
+        "level": 2,
+        "text": "最佳实践",
+        "slug": "best-practices"
+      },
+      {
+        "level": 2,
+        "text": "交货加工合同",
+        "slug": "delivery-and-processing-contract"
+      },
+      {
+        "level": 3,
+        "text": "推荐 idempotency 按键",
+        "slug": "recommended-idempotency-keys"
+      },
+      {
+        "level": 2,
+        "text": "订购和 reconciliation",
+        "slug": "ordering-and-reconciliation"
+      },
+      {
+        "level": 2,
+        "text": "Webhook 端点安全",
+        "slug": "webhook-endpoint-security"
+      }
+    ],
+    "markdown": "每当支付状态变更时，2328.io 会向您配置的 `url_callback` 发送 webhook。这是获取支付状态通知的推荐方式。\n\n## 请求格式\n\n- **方法：** `POST`\n- **Content-Type：** `application/json`\n- **签名：** 请求体中的 `sign` 字段\n\n## 载荷\n\n支付 webhook 遵循 `/v1/payment/info` 响应结构，但省略 `description`，并包含 `tx_explorer_url` 和用于校验的 `sign`。静态钱包和提现 webhook 也省略 `description`。\n\n### 支付成功\n\n```json\n{\n  \"uuid\": \"db17d490-15b6-47b9-9015-91d1d8b119f2\",\n  \"order_id\": \"ORDER-12345\",\n  \"amount\": \"180.00000000\",\n  \"currency\": \"RUB\",\n  \"url\": \"https://go.2328.io/db17d490-15b6-47b9-9015-91d1d8b119f2\",\n  \"expires_at\": \"2026-05-09T16:56:58+03:00\",\n  \"created_at\": \"2026-05-09T15:56:58+03:00\",\n  \"payer_currency\": \"TON\",\n  \"payer_amount\": \"0.95256917\",\n  \"network\": \"TON\",\n  \"address\": \"UQA0RevhkCQx-EltyNgPPeG8dqtnCz7ZslOzMdNQlLxVaNBb\",\n  \"payment_status\": \"paid\",\n  \"txid\": \"41c2a327323480af8e705d05deb09c238a41779928832abef4bb77c862357b11\",\n  \"tx_explorer_url\": \"https://tonviewer.com/transaction/41c2a327323480af8e705d05deb09c238a41779928832abef4bb77c862357b11\",\n  \"payment_amount\": \"0.95256917\",\n  \"merchant_amount\": \"0.949711462490000000\",\n  \"confirmations\": {\n    \"current\": 20,\n    \"required\": 20\n  },\n  \"amount_usd\": \"2.41324380\",\n  \"exchange_rate\": \"0.01340691\",\n  \"sign\": \"6f8c15b6e53b506d5bfa38ed3fb3b50697af73434262153c02e412541372f04d\"\n}\n```\n\n### 等待确认\n\n只在付款人的交易首次在网络中被发现时发送一次。此时支付尚未结算：`txid` 已知，而 `payment_amount` 与 `merchant_amount` 仍为 `null`。\n\n```json\n{\n  \"uuid\": \"7f6c1b6f-1c1a-4f2b-9a44-2a2f0d4a5b31\",\n  \"order_id\": \"ORDER-12345\",\n  \"amount\": \"2500.00000000\",\n  \"currency\": \"RUB\",\n  \"url\": \"https://go.2328.io/7f6c1b6f-1c1a-4f2b-9a44-2a2f0d4a5b31\",\n  \"expires_at\": \"2026-05-09T16:56:58+03:00\",\n  \"created_at\": \"2026-05-09T15:56:58+03:00\",\n  \"payer_currency\": \"USDT\",\n  \"payer_amount\": \"33.51727500\",\n  \"network\": \"TRX-TRC20\",\n  \"address\": \"TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t\",\n  \"payment_status\": \"awaiting_confirmation\",\n  \"txid\": \"9242e533703704ef3eaba840f70b4a26333e72c943377ee375fea17badb53def\",\n  \"payment_amount\": null,\n  \"merchant_amount\": null,\n  \"confirmations\": {\n    \"current\": 3,\n    \"required\": 20\n  },\n  \"amount_usd\": \"33.51727500\",\n  \"exchange_rate\": \"0.01340691\",\n  \"sign\": \"0b1e5f9c7a3d2148c6e0b4f7d9a5c3e18f42b6d0a7c9e5314b8f2760d1a3c9e4\"\n}\n```\n\n处于 `underpaid_check` 的账单会保持该状态，但当补款交易出现在网络中时同样会收到此 webhook。\n\n### 已取消 / 失败的支付\n\n当支付被取消或在网络中没有交易的情况下过期时，`txid`、`payment_amount` 和 `merchant_amount` 均为 `null`：\n\n```json\n{\n  \"uuid\": \"48edaf2d-2c49-4638-8f86-88636f661c1f\",\n  \"order_id\": \"ORDER-12345\",\n  \"amount\": \"2800.00000000\",\n  \"currency\": \"RUB\",\n  \"url\": \"https://go.2328.io/48edaf2d-2c49-4638-8f86-88636f661c1f\",\n  \"expires_at\": \"2026-05-09T06:19:04+03:00\",\n  \"created_at\": \"2026-05-09T05:19:04+03:00\",\n  \"payer_currency\": \"ETH\",\n  \"payer_amount\": \"0.01620968\",\n  \"network\": \"ETH-ERC20\",\n  \"address\": \"0x37c20d6d96d130Bc5B33D832e43b8e16aACe0c59\",\n  \"payment_status\": \"cancel\",\n  \"txid\": null,\n  \"tx_explorer_url\": null,\n  \"payment_amount\": null,\n  \"merchant_amount\": null,\n  \"amount_usd\": \"37.53934800\",\n  \"exchange_rate\": \"0.01340691\",\n  \"sign\": \"40ce68ad9691ad54e684329d75ab5adaf5b01409a2d18d3e0110b8c1be605342\"\n}\n```\n\n### 字段说明\n\n| 字段 | 类型 | 说明 |\n|------|------|------|\n| `uuid` | string | 支付 UUID |\n| `order_id` | string | 您的订单 ID |\n| `amount` | decimal (8 位小数) | `currency` 对应的法币金额 |\n| `currency` | string | 商户请求的法币币种 |\n| `url` | string | 托管支付页面 URL |\n| `expires_at` | string (ISO 8601) | 支付会话的过期时间 |\n| `created_at` | string (ISO 8601) | 支付会话的创建时间 |\n| `payer_currency` | string | 付款人使用的加密货币 |\n| `payer_amount` | decimal (8 位小数) | 预期支付的加密货币数量 |\n| `network` | string | 区块链网络 |\n| `address` | string | 收款地址 |\n| `payment_status` | string | 取值之一：`pending`、`check`、`awaiting_confirmation`、`paid`、`underpaid_check`、`underpaid`、`overpaid`、`cancel`、`aml_lock`（详见 [References](/api/references)） |\n| `txid` | string \\| null | 链上交易哈希；付款人的交易在网络中可见后即出现 |\n| `payment_amount` | decimal \\| null | 实际支付金额，仅在支付到账后才有值 |\n| `merchant_amount` | decimal (18 位小数) \\| null | 扣除手续费后入账给商户的金额 |\n| `tx_explorer_url` | string \\| null | 区块链浏览器中的交易链接。若没有 `txid` 或该转账为内部 P2P，则为 `null`。 |\n| `confirmations` | object (optional) | 确认进度：`current` 为当前已观察到的确认数，`required` 为所需确认数。不可用时省略。 |\n| `amount_usd` | decimal (8 位小数) | 创建时的美元等值 |\n| `exchange_rate` | decimal | 创建时使用的加密货币 / 法币汇率 |\n| `sign` | string (hex) | 载荷的 HMAC-SHA256 签名 |\n\n## 验证签名\n\n验证 webhook 签名的步骤：\n\n1. 从载荷中提取 `sign` 字段\n2. 从对象中移除 `sign` 字段\n3. 将剩余字段编码为 JSON\n4. 将 JSON 进行 Base64 编码\n5. 使用您的 API_KEY 对 Base64 字符串计算 HMAC-SHA256\n6. 使用恒定时间比较函数（如 `hash_equals`）将计算结果与收到的 `sign` 比较\n\n#### php\n\n```php\n<?php\nfunction verifyWebhookSign(array $data, string $apiKey): bool {\n    $receivedSign = $data['sign'] ?? '';\n    unset($data['sign']);\n\n    $json = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);\n    $base64 = base64_encode($json);\n    $calculated = hash_hmac('sha256', $base64, $apiKey);\n\n    return hash_equals($calculated, $receivedSign);\n}\n\n$apiKey = 'YOUR_API_KEY';\n$payload = json_decode(file_get_contents('php://input'), true);\n\nif (!verifyWebhookSign($payload, $apiKey)) {\n    http_response_code(401);\n    exit;\n}\n\nswitch ($payload['payment_status']) {\n    case 'paid':\n    case 'overpaid':\n        // Credit the order — check idempotency by order_id first\n        break;\n    case 'underpaid_check':\n    case 'underpaid':\n    case 'cancel':\n        break;\n}\n\nhttp_response_code(200);\n```\n\n#### js\n\n```js\nimport crypto from \"crypto\";\nimport express from \"express\";\n\nconst app = express();\napp.use(express.json());\n\nfunction verifyWebhookSign(payload, apiKey) {\n  const { sign, ...rest } = payload;\n  const json = JSON.stringify(rest);\n  const base64 = Buffer.from(json).toString(\"base64\");\n  const calculated = crypto\n    .createHmac(\"sha256\", apiKey)\n    .update(base64)\n    .digest(\"hex\");\n  return crypto.timingSafeEqual(\n    Buffer.from(calculated),\n    Buffer.from(sign || \"\"),\n  );\n}\n\napp.post(\"/webhook\", (req, res) => {\n  if (!verifyWebhookSign(req.body, process.env.API_KEY)) {\n    return res.sendStatus(401);\n  }\n\n  const { order_id, payment_status, txid } = req.body;\n\n  if (payment_status === \"paid\" || payment_status === \"overpaid\") {\n    // Credit the order — check idempotency by order_id first\n  }\n\n  res.sendStatus(200);\n});\n```\n\n#### python\n\n```python\nimport json\nimport hmac\nimport hashlib\nimport base64\nfrom fastapi import FastAPI, Request, HTTPException\n\napp = FastAPI()\nAPI_KEY = \"YOUR_API_KEY\"\n\ndef verify_webhook_sign(payload: dict, api_key: str) -> bool:\n    received = payload.pop(\"sign\", \"\")\n    body = json.dumps(payload, separators=(\",\", \":\"), ensure_ascii=False)\n    b64 = base64.b64encode(body.encode(\"utf-8\")).decode()\n    calculated = hmac.new(api_key.encode(), b64.encode(), hashlib.sha256).hexdigest()\n    return hmac.compare_digest(calculated, received)\n\n@app.post(\"/webhook\")\nasync def webhook(request: Request):\n    payload = await request.json()\n    if not verify_webhook_sign(payload, API_KEY):\n        raise HTTPException(401)\n\n    if payload[\"payment_status\"] in (\"paid\", \"overpaid\"):\n        # Credit the order — check idempotency by order_id first\n        pass\n\n    return {\"ok\": True}\n```\n\n#### go\n\n```go\npackage main\n\nimport (\n    \"bytes\"\n    \"crypto/hmac\"\n    \"crypto/sha256\"\n    \"encoding/base64\"\n    \"encoding/hex\"\n    \"encoding/json\"\n    \"io\"\n    \"net/http\"\n)\n\nfunc verifyWebhookSign(body []byte, apiKey string) (map[string]any, bool) {\n    var payload map[string]any\n    if err := json.Unmarshal(body, &payload); err != nil {\n        return nil, false\n    }\n    received, _ := payload[\"sign\"].(string)\n    delete(payload, \"sign\")\n\n    var buf bytes.Buffer\n    enc := json.NewEncoder(&buf)\n    enc.SetEscapeHTML(false)\n    enc.Encode(payload)\n    reencoded := bytes.TrimRight(buf.Bytes(), \"\\n\")\n\n    b64 := base64.StdEncoding.EncodeToString(reencoded)\n    h := hmac.New(sha256.New, []byte(apiKey))\n    h.Write([]byte(b64))\n    calculated := hex.EncodeToString(h.Sum(nil))\n\n    return payload, hmac.Equal([]byte(calculated), []byte(received))\n}\n\nfunc webhookHandler(w http.ResponseWriter, r *http.Request) {\n    body, _ := io.ReadAll(r.Body)\n    payload, ok := verifyWebhookSign(body, apiKey)\n    if !ok {\n        http.Error(w, \"invalid signature\", http.StatusUnauthorized)\n        return\n    }\n\n    status, _ := payload[\"payment_status\"].(string)\n    if status == \"paid\" || status == \"overpaid\" {\n        // Credit the order — check idempotency first\n    }\n    w.WriteHeader(http.StatusOK)\n}\n```\n\n#### ruby\n\n```ruby\nrequire \"json\"\nrequire \"openssl\"\nrequire \"base64\"\nrequire \"sinatra\"\n\nAPI_KEY = \"YOUR_API_KEY\"\n\ndef verify_webhook_sign(payload, api_key)\n  received = payload.delete(\"sign\") || \"\"\n  body = payload.to_json\n  b64 = Base64.strict_encode64(body)\n  calculated = OpenSSL::HMAC.hexdigest(\"SHA256\", api_key, b64)\n  OpenSSL.fixed_length_secure_compare(calculated, received)\nend\n\npost \"/webhook\" do\n  payload = JSON.parse(request.body.read)\n  halt 401 unless verify_webhook_sign(payload, API_KEY)\n\n  if %w[paid overpaid].include?(payload[\"payment_status\"])\n    # Credit the order — check idempotency by order_id first\n  end\n\n  status 200\nend\n```\n\n> **DANGER:** **为用户入账资金前务必校验签名。** 未签名或签名错误的 webhook 可能是伪造请求。\n\n## 提现 webhook\n\n当提现的 `status` 发生变化时，系统会向创建提现时传入的 `url_callback` 发送 `POST` webhook。如果未提供 `url_callback`，则不会为该提现发送任何 webhook。\n\n代付在交易广播到网络时（`status: awaiting_confirmation`，已填充 `txid`）发送一次 webhook，随后在变为 `completed` 或 `failed` 时再次发送。\n\n> **WARNING:** 提现 webhook 必须使用 **Payout API key** 校验签名，**不是**普通 API key。签名算法与支付 webhook 完全相同（移除 `sign` → JSON → Base64 → HMAC-SHA256），仅签名密钥不同。\n\n### 载荷\n\n```json\n{\n  \"uuid\": \"019dff1f-0dbd-7277-8d45-271e7775388f\",\n  \"order_id\": \"4dfdcc84402b1185b71cbe399321533e\",\n  \"status\": \"completed\",\n  \"currency\": \"TRX\",\n  \"network\": \"TRX-TRC20\",\n  \"amount\": \"3.00\",\n  \"merchant_amount\": \"3.00\",\n  \"network_amount\": \"3.00\",\n  \"amount_usd\": \"1.04\",\n  \"to_address\": \"THauRv5tcucQRohXg8NiyGTk16DX1XQG5x\",\n  \"memo\": null,\n  \"txid\": \"9242e533703704ef3eaba840f70b4a26333e72c943377ee375fea17badb53def\",\n  \"tx_explorer_url\": \"https://tronscan.org/#/transaction/9242e533703704ef3eaba840f70b4a26333e72c943377ee375fea17badb53def\",\n  \"block_number\": null,\n  \"error_type\": null,\n  \"created_at\": \"2026-05-07T00:08:38+03:00\",\n  \"updated_at\": \"2026-05-07T00:08:54+03:00\",\n  \"confirmations\": {\n    \"current\": 20,\n    \"required\": 20\n  },\n  \"from_currency\": \"USDT\",\n  \"debited_amount\": \"1.050735\",\n  \"debited_currency\": \"USDT\",\n  \"sign\": \"925ad7bf3d6841864101f7cc2c7e30652e70a06cdb04dbe07a0129480000ce4a\"\n}\n```\n\n### 字段说明\n\n| 字段 | 类型 | 说明 |\n|------|------|------|\n| `uuid` | string | 提现 UUID |\n| `order_id` | string | 您提供的幂等性 / 业务 ID（如有） |\n| `status` | string | `pending`、`awaiting_confirmation`、`completed`、`failed`、`cancelled`（详见 [References](/api/references)） |\n| `currency` | string | 提现币种 |\n| `network` | string | 区块链网络 |\n| `amount` | decimal | 提现金额（以 `currency` 为单位） |\n| `merchant_amount` | decimal | 从商户余额扣除的金额 |\n| `confirmations` | object (optional) | 确认进度：`current` 为当前已观察到的确认数，`required` 为所需确认数。不可用时省略。 |\n| `network_amount` | decimal | 实际链上发送的金额 |\n| `amount_usd` | decimal | 提现时的美元等值 |\n| `to_address` | string | 收款方区块链地址 |\n| `memo` | string \\| null | 备注 / destination tag（如使用） |\n| `txid` | string \\| null | 链上交易哈希，`completed` 时设置 |\n| `tx_explorer_url` | string \\| null | 区块链浏览器中的交易链接。若没有 `txid` 或该转账为内部 P2P，则为 `null`。 |\n| `block_number` | integer \\| null | 链上交易所在区块高度 |\n| `error_type` | string \\| null | `status = failed` 时的失败原因（例如 `aml_risk`，详见 [References](/api/references)） |\n| `created_at` | string (ISO 8601) | 提现创建时间 |\n| `updated_at` | string (ISO 8601) | 状态最近一次变更时间 |\n| `confirmations` | object | 链上确认进度，`current` / `required`。当 `txid` 已知时出现（参见 [References](/api/references#confirmation-progress)） |\n| `from_currency` | string | 使用自动兑换时，提现实际扣款的源余额（例如 `BTC` 提现的 `USDT`） |\n| `debited_amount` | decimal | 从 `from_currency` 余额扣除的金额 |\n| `debited_currency` | string | 扣款币种 |\n| `sign` | string (hex) | 载荷的 HMAC-SHA256 签名，使用 **Payout API key** 计算 |\n\n## 最佳实践\n\n- **幂等性** — 务必检查支付是否已被处理（按 `order_id` 或 `uuid`）。webhook 可能被多次发送。\n- **快速响应** — 尽快返回 HTTP 200。耗时操作转交后台队列。\n- **重试** — 若系统未收到 HTTP 200，2 分钟后会重新发送，最多重试 5 次。\n- **异步处理** — 异步处理 webhook 事件，避免阻塞响应。\n- **安全** — 在信任载荷之前务必验证 `sign` 签名。\n\n> **WARNING:** webhook 可能乱序到达。不要假设第一条 webhook 即是最终状态 — 如需确认，可通过 `/v1/payment/info`（或 `/v1/payout/status/{uuid}`）重新拉取。\n\n## 交货加工合同\n\n在 webhook 端点内使用以下顺序：\n\n1. 读取请求正文而不记录机密或完整签名。\n2. 确定它是支付/静态钱包事件还是支付事件，以便您选择正确的 API 密钥。\n3. 删除 `sign`，重现记录的 JSON 字节，计算 HMAC-SHA256，并在恒定时间内进行比较。\n4. 验证所需的标识符、十进制字符串和状态值。\n5. 原子插入 inbox/idempotency 记录。如果已经存在，则返回 HTTP 200，而不会产生重复的副作用。\n6. 提交订单/账本变更并将非关键电子邮件、分析或通知排队。\n7. 快速返回 HTTP 200。\n\n持有 idempotency 交易时请勿调用慢速第三方服务。提交之后但返回之前的 timeout 可能会导致 retry；副本必须遵守提交的 inbox 密钥并成为空操作。\n\n### 推荐 idempotency 按键\n\n| 活动 | 主要身份 | 注释 |\n|-------|------------------|-------|\n| 付款环节 | `uuid` + 状态/版本证据 | 同一个 invoice 可以发出多个合法的状态更改。 |\n| 部分付款充值 | invoice `uuid` + `txid` | 多笔转账可属于同一欠缴 invoice。 |\n| 静态钱包存款 | 网络+`txid` | `order_id` 被该钱包的每笔存款重复使用。 |\n| 支出 | 支付 `uuid` + 状态 | 切勿从 webhook retry 逻辑创建第二个支出。 |\n\n如果您的架构没有事件 ID，请将经过验证的 payload 哈希存储为附加审核证据，但不要用时间戳替换上面的业务标识。\n\n## 订购和 reconciliation\n\n至少传递一次，并且状态消息可能会出现争用。实施单调的业务规则而不是“最后一个请求获胜”：\n\n- 切勿因为较旧的事件迟到而将已履行的订单移回 `check`；\n- 当迟到的事件到达时，绝不要把已结算的支付回退为 `awaiting_confirmation`；\n- 允许 `underpaid_check` 接收额外的 txid，而无需重复之前的积分；\n- 将 `paid` 和 `overpaid` 视为成功的 settlement 状态，同时保留其不同的金额；\n- 保留`underpaid`作为最终的部分支付结果，除非权威API稍后报告另一个状态；\n- 路由 `aml_lock` 进行审核，不要让通用的 retry 工作人员完成它；\n- 当过渡不可能、缺少上下文或财务上不明确时，查询付款/支出信息。\n\n即使 webhook 交付看起来正常，也运行计划的 reconciliation。将您的本地终端状态和贷记金额与 `/v1/payment/info`、`/v1/static-wallet/transactions` 或 `/v1/payout/status/{uuid}` 进行比较，并对差异发出警报，而不是默默地覆盖账本历史记录。\n\n## Webhook 端点安全\n\n- 需要 HTTPS 并保持回调可公开访问；私有/环回回调目标在付款创建期间被拒绝。\n- 强制执行较小的请求正文限制和 JSON 内容类型。\n- 在昂贵的工作之前进行速率限制，但为合法的突发和 retries 留出足够的空间。\n- 切勿仅通过源 IP 授权 webhook。网络许可名单是纵深防御； HMAC 验证是强制性的。\n- 编辑 `sign`、API 密钥、策略需要时的地址以及应用程序日志中的个人元数据。\n- 在受控轮换窗口期间保持当前和明确计划的替换密钥可用；永远不要猜测哪个密钥签署了事件。\n- 返回无效签名的通用错误主体，以便端点不会成为密钥或帐户预言机。"
+  },
+  {
+    "slug": "ai-integration",
+    "locale": "zh",
+    "title": "AI 集成",
+    "description": "使用 Claude、ChatGPT、Cursor 和 GitHub Copilot 等 AI 助手，几分钟内将 2328.io 集成到您的应用程序中。",
+    "headings": [
+      {
+        "level": 2,
+        "text": "为什么使用 AI 进行集成",
+        "slug": "why-use-ai-to-integrate"
+      },
+      {
+        "level": 2,
+        "text": "机器可读文档",
+        "slug": "machine-readable-docs"
+      },
+      {
+        "level": 2,
+        "text": "文档 MCP 服务器",
+        "slug": "documentation-mcp-server"
+      },
+      {
+        "level": 3,
+        "text": "MCP工具",
+        "slug": "mcp-tools"
+      },
+      {
+        "level": 3,
+        "text": "MCP资源",
+        "slug": "mcp-resources"
+      },
+      {
+        "level": 3,
+        "text": "MCP提示",
+        "slug": "mcp-prompts"
+      },
+      {
+        "level": 3,
+        "text": "推荐代理工作流程",
+        "slug": "recommended-agent-workflow"
+      },
+      {
+        "level": 2,
+        "text": "使用 Claude 或 ChatGPT 快速开始",
+        "slug": "quick-start-with-claude-or-chatgpt"
+      },
+      {
+        "level": 3,
+        "text": "第 1 步 — 提供文档",
+        "slug": "step-1--provide-the-docs"
+      },
+      {
+        "level": 3,
+        "text": "第 2 步 — 描述您的技术栈",
+        "slug": "step-2--describe-your-stack"
+      },
+      {
+        "level": 3,
+        "text": "第 3 步 — 审查并测试",
+        "slug": "step-3--review-and-test"
+      },
+      {
+        "level": 2,
+        "text": "IDE 集成",
+        "slug": "ide-integrations"
+      },
+      {
+        "level": 3,
+        "text": "Cursor",
+        "slug": "cursor"
+      },
+      {
+        "level": 3,
+        "text": "GitHub Copilot",
+        "slug": "github-copilot"
+      },
+      {
+        "level": 3,
+        "text": "Windsurf / Continue / 其他助手",
+        "slug": "windsurf--continue--other-assistants"
+      },
+      {
+        "level": 2,
+        "text": "Claude API（Agent SDK）",
+        "slug": "claude-api-agent-sdk"
+      },
+      {
+        "level": 2,
+        "text": "效果良好的示例提示",
+        "slug": "example-prompts-that-work-well"
+      },
+      {
+        "level": 2,
+        "text": "AI 辅助集成的最佳实践",
+        "slug": "best-practices-for-ai-assisted-integration"
+      }
+    ],
+    "markdown": "2328.io 文档专为 **LLM 友好** 而设计。您可以将整个 API 参考文档交给任何现代 AI 助手，让它在几分钟内（而非数小时）以您选择的语言生成可运行的集成代码 — 包括 PHP、Node.js、Python、Go、Rust。\n\n本页介绍如何高效完成此操作。\n\n## 为什么使用 AI 进行集成\n\n- **更快上手** — 跳过样板代码，直接进入业务逻辑\n- **正确的签名** — AI 能够可靠地以任何语言重现 HMAC-SHA256 签名\n- **Webhook 处理器** — 开箱即用地生成签名验证和幂等处理器\n- **始终最新** — 我们的 `llms-full.txt` 在每次文档更新时都会重新生成，因此您始终能获取当前的 schema\n\n## 机器可读文档\n\n我们按照 [llmstxt.org](https://llmstxt.org) 标准发布三个端点：\n\n| 端点 | 用途 |\n|------|------|\n| [`/llms.txt`](https://2328.io/llms.txt) | 所有文档的简短索引和链接 |\n| [`/llms-full.txt`](https://2328.io/llms-full.txt) | 整套文档作为单一文件 — 将其粘贴到您的 AI 聊天中 |\n| [`/md/{locale}/{slug}`](https://2328.io/md/en/payments) | 任意页面的原始 Markdown |\n\n每个 HTML 页面还会暴露 `<link rel=\"alternate\" type=\"text/markdown\">` 指向其 Markdown 版本，因此 AI 爬虫可以自动发现。\n\n## 文档 MCP 服务器\n\n支持 [Model Context Protocol](https://modelcontextprotocol.io) 的 AI 代理可以直接连接到：\n\n```\nhttps://mcp.2328.io/doc\n```\n\n该端点是公共的、只读的，并且不需要 merchant API 密钥。它仅提供文档知识；它无法检查余额、创建付款或转移资金。\n\n通用远程 MCP 配置：\n\n```json\n{\n  \"mcpServers\": {\n    \"2328-docs\": {\n      \"url\": \"https://mcp.2328.io/doc\"\n    }\n  }\n}\n```\n\n确切的配置语法因 MCP 客户端而异。使用 Streamable HTTP 并将客户端指向上面的 URL。\n\n### MCP工具\n\n| 工具 | 代理何时应使用它 |\n|------|------------------------------|\n| `list_docs` | 发现所有文档主题和资源 URI。 |\n| `search_docs` | 通过排名摘录和直接资源链接查找章节级答案。 |\n| `get_doc` | 阅读一页的完整便携式 Markdown 版本。 |\n| `get_integration_guide` | 为 hosted checkout、H2H、精确加密 invoices、static wallets、auto-convert、manual convert 或支出制定指导计划。 |\n\n所有工具结果都包括结构化 JSON 以及人类可读的文本。搜索结果返回 `resource_link` 项目，因此代理可以仅获取他们需要的页面，而不是加载整个语料库。\n\n### MCP资源\n\n| 资源 | 目的 |\n|----------|---------|\n| `docs://2328/index` | 机器可读服务和文档索引。 |\n| `docs://2328/en/full` | 完整的英文集成参考，并扩展了共享代码片段。 |\n| `docs://2328/{locale}/{slug}` | 一个本地化页面；缺失的翻译会退回到英语。 |\n\n资源模板支持区域设置和 slug 完成，这使得兼容的客户端无需猜测即可发现有效的 URI。\n\n### MCP提示\n\n- `integrate-2328` 告诉代理阅读正确的指南并生成实施代码、测试、配置和上线清单。\n- `review-2328-integration` 要求代理审查现有代码以进行签名、租户/项目范围界定、小数处理、idempotency、webhook 排序、不明确的超时和 reconciliation 间隙。\n\n### 推荐代理工作流程\n\n1. 使用 `get_integration_guide` 作为所选积分模式。\n2. 阅读带有 MCP 资源或 `get_doc` 的每个链接页面。\n3. 使用 `search_docs` 解决特定于框架或边缘情况的问题。\n4. 在 API calls 之前实施签名和 webhook 测试。\n5. 使用 `review-2328-integration` 查看结果。\n6. 在受控环境中测试小型真实交易； MCP 文档访问不能证明 production API 连接性。\n\n> **WARNING:** 文档 MCP 是集成知识源，而不是钱包 MCP。切勿将 API 密钥、支付密钥、webhook 机密、客户个人数据或 production 有效负载粘贴到工具参数或提示中。\n\n## 使用 Claude 或 ChatGPT 快速开始\n\n### 第 1 步 — 提供文档\n\n打开一个新的对话，将 [`llms-full.txt`](https://2328.io/llms-full.txt) 的内容作为第一条消息粘贴；如果模型可以抓取链接，也可以直接分享链接。\n\n### 第 2 步 — 描述您的技术栈\n\n告诉助手您正在构建什么：\n\n```\nI'm building a Laravel 11 application. I need to:\n1. Create a payment for an order (amount in USD, user pays in USDT TRC20)\n2. Handle the webhook and credit the user's balance\n3. Store payment records in a `payments` table\n\nUse the 2328.io API above. Include HMAC signing, webhook signature\nverification, and idempotency.\n```\n\n### 第 3 步 — 审查并测试\n\n助手将生成一个控制器、一个服务类和一个 webhook 处理器。在上线之前：\n\n- 验证 `apiSign()` 在 HMAC-SHA256 **之前** 将请求体编码为 Base64\n- 检查 webhook 处理器是否调用 `hash_equals()`（而非 `===`）来比较签名\n- 确保处理器是幂等的 — 在入账之前检查 `order_id` / `txid`\n- 首先在开发环境中用小额真实支付进行测试\n\n> **WARNING:** 切勿在未审查签名和 webhook 验证逻辑的情况下，将 AI 生成的支付代码上线。这些是关键的安全边界。\n\n## IDE 集成\n\n### Cursor\n\n在 Cursor 设置中将文档添加为自定义文档源：\n\n```\nSettings → Features → Docs → Add new doc\nURL: https://2328.io/api\n```\n\n然后在聊天中，使用 `@2328.io` 作为问题的前缀：\n\n```\n@2328.io generate a webhook handler in Next.js App Router\nwith signature verification and idempotent credit logic\n```\n\n### GitHub Copilot\n\nCopilot Chat 可以直接读取 `llms-full.txt`：\n\n```\n#fetch https://2328.io/llms-full.txt\n\nUsing the 2328.io API docs above, implement a payout endpoint\nin Express that withdraws USDT BEP20 to a user-supplied address.\n```\n\n### Windsurf / Continue / 其他助手\n\n任何支持 URL 上下文或文件附件的助手都以相同方式工作 — 附上 `llms-full.txt` 并描述您的目标。\n\n## Claude API（Agent SDK）\n\n如果您正在构建自己的需要与 2328.io 交互的 agent 或聊天机器人，请将文档一次性注入到系统提示中：\n\n```python\nfrom anthropic import Anthropic\nimport urllib.request\n\ndocs = urllib.request.urlopen(\n    \"https://2328.io/llms-full.txt\"\n).read().decode()\n\nclient = Anthropic()\n\nresponse = client.messages.create(\n    model=\"claude-opus-4-7\",\n    max_tokens=4096,\n    system=f\"\"\"You are an integration assistant for 2328.io.\nUse the API reference below to answer questions and generate code.\n\n<docs>\n{docs}\n</docs>\"\"\",\n    messages=[\n        {\"role\": \"user\", \"content\": \"Write a Python function that creates a USDT payment\"}\n    ],\n)\n\nprint(response.content[0].text)\n```\n\n> **INFO:** 完整文档文件约为 15 KB — 远低于任何现代模型的上下文限制。您可以在自己一侧缓存它，并每天刷新一次。\n\n## 效果良好的示例提示\n\n在分享 `llms-full.txt` 后，可将以下内容复制到 Claude、ChatGPT 或您的 AI IDE 中：\n\n**完整后端集成：**\n```\nBuild a Node.js + Express service that exposes two routes:\n- POST /checkout → creates a 2328.io payment and returns the payment URL\n- POST /webhook/2328 → verifies the signature and marks the order as paid\nUse TypeScript, Zod for validation, and a simple in-memory store.\n```\n\n**提现工具：**\n```\nWrite a CLI in Go that takes a currency, network, amount, and address\nand creates a payout via the 2328.io Payout API. Use a separate payout\nAPI key from env. Poll the status endpoint until the payout is completed.\n```\n\n**用于用户存款的静态钱包：**\n```\nI have a Django app where users deposit USDT TRC20 to top up their balance.\nEach user should have a permanent deposit address. Implement this using\n2328.io static wallets, including the webhook handler that credits their\nbalance when a deposit arrives.\n```\n\n## AI 辅助集成的最佳实践\n\n- **从 `llms-full.txt` 开始** — 它专为 LLM 上下文设计，没有样板内容\n- **明确说明您的技术栈** — 框架、语言版本、ORM\n- **要求测试** — AI 擅长为签名逻辑生成单元测试\n- **仔细检查错误处理** — AI 有时会跳过失败路径\n- **手动审查签名代码** — 这是唯一*必须*完全正确的部分\n- **定期刷新** — 如果我们的 API 发生变化，请重新获取 `llms-full.txt` 并重新提示"
+  },
+  {
+    "slug": "payments",
+    "locale": "zh",
+    "title": "支付 API",
+    "description": "使用 2328.io 支付 API 创建并管理加密货币支付会话。",
+    "headings": [
+      {
+        "level": 2,
+        "text": "创建支付",
+        "slug": "create-payment"
+      },
+      {
+        "level": 3,
+        "text": "请求参数",
+        "slug": "request-parameters"
+      },
+      {
+        "level": 3,
+        "text": "响应说明",
+        "slug": "response"
+      },
+      {
+        "level": 2,
+        "text": "Hosted checkout、H2H 以及确切的加密金额",
+        "slug": "hosted-checkout-h2h-and-exact-crypto-amounts"
+      },
+      {
+        "level": 3,
+        "text": "Hosted checkout 付款人选择",
+        "slug": "hosted-checkout-with-payer-choice"
+      },
+      {
+        "level": 3,
+        "text": "直接地址 H2H invoice",
+        "slug": "direct-address-h2h-invoice"
+      },
+      {
+        "level": 3,
+        "text": "Invoice 确切的加密金额",
+        "slug": "invoice-for-an-exact-crypto-amount"
+      },
+      {
+        "level": 2,
+        "text": "Idempotency 和 retries",
+        "slug": "idempotency-and-retries"
+      },
+      {
+        "level": 2,
+        "text": "支付边缘案例",
+        "slug": "payment-edge-cases"
+      },
+      {
+        "level": 2,
+        "text": "支付信息",
+        "slug": "payment-info"
+      },
+      {
+        "level": 3,
+        "text": "请求参数",
+        "slug": "request-parameters-1"
+      },
+      {
+        "level": 2,
+        "text": "支付列表",
+        "slug": "payment-list"
+      },
+      {
+        "level": 3,
+        "text": "请求参数",
+        "slug": "request-parameters-2"
+      }
+    ],
+    "markdown": "支付 API 让您可以创建支付会话、将客户引导至托管支付页面，并跟踪支付状态。\n\n## 创建支付\n\n创建一个支付会话并返回供客户付款的 URL。\n\n### 请求参数\n\n| 字段 | 类型 | 必需 | 描述 | 取值 |\n|------|------|------|------|------|\n| `amount` | decimal | 是 | 该币种下的支付金额，例如 `100.00` |  |\n| `currency` | string | 是 | 法币（USD、EUR、RUB……）或加密货币（USDT、TRX、BTC……） | `USD`, `EUR`, `RUB`, `KZT`, `UAH`, `UZS`, `USDT`, `USDC`, `BTC`, `ETH`, `GRAM`, `SOL`, `TRX`, `BNB`, `POL`, `LTC`, `DASH`, `DOGE`, `ZEC`, `XRP`, `XMR` |\n| `order_id` | string | 是 | 您的订单 ID，例如 `ORDER-12345`（最多 128 个字符） |  |\n| `to_currency` | string | 否 | 预选的加密货币 | `USDT`, `USDC`, `BTC`, `ETH`, `GRAM`, `SOL`, `TRX`, `BNB`, `POL`, `LTC`, `DASH`, `DOGE`, `ZEC`, `XRP`, `XMR` |\n| `network` | string | 否\\* | 网络代码（当 `to_currency` 已设置或 `currency` 为加密货币时必填） | `TRX-TRC20`, `ETH-ERC20`, `BASE`, `BSC-BEP20`, `AVAX-C`, `POL-MATIC`, `TON`, `SOL`, `BTC`, `LTC`, `DASH`, `DOGE`, `ZEC`, `XRP`, `XMR` |\n| `url_return` | string | 否 | 支付完成后的跳转 URL，例如 `https://your-site.com/return` |  |\n| `url_success` | string | 否 | `url_return` 的替代项 |  |\n| `url_callback` | string | 是 | webhook 通知 URL，例如 `https://your-site.com/webhook` |  |\n| `invite_code` | string | 否 | 推荐人代码 |  |\n| `fee_split` | decimal | 否 | 由付款人承担的商户手续费比例（0–100，单位 %）。0 = 商户全额承担，100 = 付款人全额承担。覆盖项目级设置。**示例：`30`**（付款人承担 30%）。 |  |\n| `price_markup` | decimal | 否 | 在账单金额上的加价或折扣（−99 到 100，单位 %）。覆盖项目级设置。**示例：`5`**（+5%）或 `-10`（10% 折扣）。 |  |\n| `description` | string \\| null | 否 | 可选描述，最多 500 个字符，例如 `#client1`。 支付描述会在支付页面上展示给付款人。 [交易描述](/api/general#transaction-description). |  |\n| `ttl_seconds` | int | 否 | 账单有效期（秒），范围 `300`（5 分钟）到 `86400`（24 小时）。超过此时间后账单将过期，无法再支付。默认值：`3600`（1 小时）。**示例：`3600`**。 |  |\n\n### 响应说明\n\n```json\n{\n  \"state\": 0,\n  \"result\": {\n    \"uuid\": \"abc123-def456-...\",\n    \"order_id\": \"ORDER-12345\",\n    \"description\": \"#client1\",\n    \"amount\": \"100.00\",\n    \"currency\": \"USD\",\n    \"amount_usd\": \"100.00\",\n    \"exchange_rate\": null,\n    \"url\": \"https://2328.io/pay/abc123-def456-...\",\n    \"tg_deeplink\": \"https://t.me/my2328bot?start=pay_abc123-def456-...\",\n    \"expires_at\": \"2026-01-11T21:00:00Z\",\n    \"created_at\": \"2026-01-11T20:00:00Z\",\n    \"payer_currency\": \"USDT\",\n    \"payer_amount\": \"100.50\",\n    \"network\": \"TRX-TRC20\",\n    \"address\": \"TXYZabc123...\",\n    \"payment_status\": \"check\",\n    \"txid\": null,\n    \"payment_amount\": null,\n    \"qr\": \"data:image/png;base64,iVBORw0...\"\n  }\n}\n```\n\n> **INFO:** `description` — 已保存的描述或 `null`，由以下经过身份验证的接口返回。 [交易描述](/api/general#transaction-description).\n> \n> `POST /v1/payment`; `POST /v1/payment/info`; `POST /v1/payment/list`.\n\n- 将客户重定向至 `result.url` 完成支付。\n- `tg_deeplink` —— 通过 Telegram MiniApp 付款的 Telegram 机器人深度链接。\n- `qr` —— 收款地址的 Base64 编码二维码（data URI）。仅当地址已分配时存在（`network` 和 `to_currency` 同时设置，或 `currency` 为加密货币）；否则为 `null`。\n- `txid`、`payment_amount` —— 客户付款前为 `null`，链上交易被检测到后填充。可监听 `payment_status: paid` webhook 来获知。\n- `exchange_rate` —— 当兑换尚不适用时为 `null`（例如还未确定付款币种）。一旦付款币种锁定即填充。\n\n> Use your project UUID and the endpoint-appropriate API key from the merchant dashboard.\n\n#### Interactive request: `POST /v1/payment`\n  - `amount` (decimal, required)\n  - `currency` (enum, required): USD,EUR,RUB,KZT,UAH,UZS,USDT,USDC,BTC,ETH,GRAM,SOL,TRX,BNB,POL,LTC,DASH,DOGE,ZEC,XRP,XMR\n  - `order_id` (string, required)\n  - `to_currency` (enum): USDT,USDC,BTC,ETH,GRAM,SOL,TRX,BNB,POL,LTC,DASH,DOGE,ZEC,XRP,XMR\n  - `network` (enum): TRX-TRC20,ETH-ERC20,BASE,BSC-BEP20,AVAX-C,POL-MATIC,TON,SOL,BTC,LTC,DASH,DOGE,ZEC,XRP,XMR\n  - `url_return` (string)\n  - `url_success` (string)\n  - `url_callback` (string, required)\n  - `invite_code` (string)\n  - `fee_split` (decimal)\n  - `price_markup` (decimal)\n  - `description` (string)\n  - `ttl_seconds` (integer)\n\n## Hosted checkout、H2H 以及确切的加密金额\n\n同一端点支持三种不同的 invoice 形状。特意挑选一个；不要混合它们的数量语义。\n\n### Hosted checkout 付款人选择\n\n发送 `amount`、`currency`、`order_id` 和 `url_callback`，但省略 `to_currency` 和 `network`。响应包含`result.url`； `address`、`qr`，有时付款人字段保留为 `null`，直到付款人在托管页面上选择方向。\n\n```json\n{\n  \"amount\": \"125.00\",\n  \"currency\": \"EUR\",\n  \"order_id\": \"ORDER-2026-1042\",\n  \"description\": \"#client1\",\n  \"url_callback\": \"https://merchant.example/webhooks/2328\",\n  \"url_return\": \"https://merchant.example/orders/ORDER-2026-1042\"\n}\n```\n\n### 直接地址 H2H invoice\n\n发送 `to_currency` 和 `network`。 2328.io 在 API call 期间创建区块链 invoice，因此可以在结帐内呈现成功的响应，而无需重定向客户。\n\n```json\n{\n  \"amount\": \"100.00\",\n  \"currency\": \"USD\",\n  \"to_currency\": \"USDT\",\n  \"network\": \"TRX-TRC20\",\n  \"order_id\": \"ORDER-2026-1043\",\n  \"description\": \"#client1\",\n  \"url_callback\": \"https://merchant.example/webhooks/2328\"\n}\n```\n\n完全按照返回值渲染这些值：\n\n- `payer_amount`和`payer_currency`——支付指令；\n- `network` 和 `address` — 此 invoice 的唯一目的地；\n- `qr` — 同一地址的数据 URI；\n- `expires_at` — invoice 截止日期；\n- `url` — 当自定义结账无法完成时，有用的托管 fallback。\n\n> **DANGER:** 切勿生成或替换地址、重复使用另一个 invoice 的地址或根据公开现货价格计算 `payer_amount`。 API响应具有权威性。\n\n### Invoice 确切的加密金额\n\n当 invoice 本身以加密货币计价时，将加密货币放入 `currency` 中：\n\n```json\n{\n  \"amount\": \"25.000000\",\n  \"currency\": \"USDT\",\n  \"network\": \"TRX-TRC20\",\n  \"order_id\": \"ORDER-2026-1044\",\n  \"description\": \"#client1\",\n  \"url_callback\": \"https://merchant.example/webhooks/2328\"\n}\n```\n\n请求的加密值保存在 `payer_currency` / `payer_amount` 中。该服务还可以在内部维护会计和费率字段的美元估值；不要用该估值替换确切的加密指令。保留返回的十进制字符串，包括尾随精度。\n\n对于仅支持一个网络的加密货币，可能会自动选择该网络。对于确定性集成，仍建议显式提供 `network`。对于稳定币等多网络资产，请始终发送。\n\n## Idempotency 和 retries\n\n`order_id` 的范围仅限于经过身份验证的 merchant 项目，并充当创建 idempotency 密钥。如果付款已存在，API 将返回该会话并显示 `state: 0`。\n\n> **WARNING:** 具有相同 `order_id` 的 retry 的 **not** 的意思是“更新此 invoice”。更改的金额、货币、回调、标记、TTL 或方向字段可能会被忽略，因为会返回现有会话。保留第一个请求并拒绝您自己的应用程序中存在冲突的 retries。\n\n推荐的创建算法：\n\n1. 在一笔数据库交易中插入您的本地付款尝试和唯一的 `order_id`。\n2. 发送签名的 API 请求。\n3. 保留返回的 `uuid` 和完整响应。\n4. 如果HTTP结果丢失，则retry相同的请求或通过`order_id`查询`/v1/payment/info`。\n5. 切勿仅仅因为上游请求超时而创建第二个本地订单。\n\n## 支付边缘案例\n\n| 情况 | 正确处理 |\n|-----------|------------------|\n| `address` / `qr` 是 `null` | 付款人方向尚未初始化。重定向到 `url`，或使用新的 `order_id` 创建一个新的正确指定的 H2H invoice。 |\n| HTTP `400` 验证错误 | 读取字段级`errors`；不要将retry 不变地输入。 |\n| HTTP `429` | Retry 具有抖动指数退避并保持相同的 `order_id`。 |\n| HTTP `503` / `direction_disabled` | 刷新`/v1/directions`；暂时隐藏方向或稍后隐藏方向 retry。 |\n| 客户请求 timeout | 将结果视为未知。在创建其他内容之前通过 `order_id` 进行查询。 |\n| `awaiting_confirmation` | 付款人的交易已上链并等待确认。保存 `txid`，展示等待状态，并等待 `paid` / `overpaid`。 |\n| `underpaid_check` | 存储部分事件并等待充值或稍后状态。当更多 txids 到达时，不要重复记入。 |\n| `underpaid` | 最终支付不足的状态。将您配置的履行/手动审核政策应用于实际贷记金额。 |\n| `overpaid` | 成功支付剩余资金。履行幂等并保留reconciliation/退款政策的实际金额。 |\n| `aml_lock` | 不自动履行或释放资金；通往合规性/支持工作流程的途径。 |\n| `cancel` | Invoice 已过期或被取消。不要推断迟到的链上转移是不可能的；与支持协调任何后续事件。 |\n\n浏览器返回 URL 仅用于导航。客户可以在不付款的情况下打开它，付款后关闭它，或稍后重播。只有经过验证的 API/webhook 状态才可以结算 merchant 订单。\n\n## 支付信息\n\n通过 `uuid` 或 `order_id` 获取当前支付状态。\n\n### 请求参数\n\n| 字段 | 类型 | 必需 | 描述 | 取值 |\n|------|------|------|------|------|\n| `uuid` | string | 是\\* | 支付 UUID（创建时来自 `result.uuid`） |  |\n| `order_id` | string | 是\\* | 您的订单 ID |  |\n\n> **INFO:** `uuid` 与 `order_id` 至少需要提供其一。\n\n当付款人的交易正在等待网络确认时，响应返回 `payment_status: awaiting_confirmation`，其中 `txid` 已填充并附带 `confirmations` 对象（参见 [References](/api/references#confirmation-progress)）。\n\n#### Interactive request: `POST /v1/payment/info`\n  - `uuid` (string)\n  - `order_id` (string)\n\n> **INFO:** 当确认进度可用时，响应会返回 `result.confirmations`。`current` 是当前已观察到的确认数，`required` 是所需确认数。没有确认数据时会省略该字段。\n\n```json\n{\n  \"confirmations\": {\n    \"current\": 12,\n    \"required\": 20\n  }\n}\n```\n\n## 支付列表\n\n获取所有支付的列表，支持筛选与分页。\n\n### 请求参数\n\n| 字段 | 类型 | 必需 | 描述 | 取值 |\n|------|------|------|------|------|\n| `status` | string | 否 | 按支付状态过滤（详见 [References](/api/references)） | `pending`, `check`, `awaiting_confirmation`, `paid`, `underpaid_check`, `underpaid`, `overpaid`, `cancel` |\n| `date_from` | date | 否 | 起始日期（YYYY-MM-DD），例如 `2026-01-01` |  |\n| `date_to` | date | 否 | 结束日期（YYYY-MM-DD），例如 `2026-01-31` |  |\n| `page` | int | 否 | 页码，默认 `1` |  |\n| `per_page` | int | 否 | 每页条数，默认 `15`，最大 `5000` |  |\n\n#### Interactive request: `POST /v1/payment/list`\n  - `status` (enum): pending,check,awaiting_confirmation,paid,underpaid_check,underpaid,overpaid,cancel\n  - `date_from` (string)\n  - `date_to` (string)\n  - `page` (integer)\n  - `per_page` (integer)"
+  },
+  {
+    "slug": "payouts",
+    "locale": "zh",
+    "title": "提现 API",
+    "description": "通过编程方式将商户余额提现到任意区块链地址。",
+    "headings": [
+      {
+        "level": 2,
+        "text": "创建提现",
+        "slug": "create-payout"
+      },
+      {
+        "level": 3,
+        "text": "请求参数",
+        "slug": "request-parameters"
+      },
+      {
+        "level": 3,
+        "text": "请求示例",
+        "slug": "request-examples"
+      },
+      {
+        "level": 3,
+        "text": "响应示例",
+        "slug": "response-example"
+      },
+      {
+        "level": 2,
+        "text": "计算提现",
+        "slug": "calculate-payout"
+      },
+      {
+        "level": 3,
+        "text": "请求参数",
+        "slug": "calc-request-parameters"
+      },
+      {
+        "level": 3,
+        "text": "请求示例",
+        "slug": "calc-request-example"
+      },
+      {
+        "level": 3,
+        "text": "响应示例",
+        "slug": "calc-response-example"
+      },
+      {
+        "level": 2,
+        "text": "提现信息",
+        "slug": "payout-info"
+      },
+      {
+        "level": 2,
+        "text": "提现状态",
+        "slug": "payout-status"
+      },
+      {
+        "level": 3,
+        "text": "路径参数",
+        "slug": "path-parameters"
+      },
+      {
+        "level": 3,
+        "text": "响应示例",
+        "slug": "response-example-1"
+      },
+      {
+        "level": 2,
+        "text": "响应字段",
+        "slug": "response-fields"
+      },
+      {
+        "level": 2,
+        "text": "提现状态值",
+        "slug": "payout-statuses"
+      },
+      {
+        "level": 2,
+        "text": "错误类型",
+        "slug": "error-types"
+      },
+      {
+        "level": 2,
+        "text": "Webhook 通知",
+        "slug": "webhook-notifications"
+      },
+      {
+        "level": 3,
+        "text": "载荷",
+        "slug": "payload"
+      }
+    ],
+    "markdown": "提现 API 让您可以通过编程方式将商户余额发送到任意区块链地址。\n\n> **WARNING:** 所有提现端点必须使用单独的 **Payout API key** 来生成 `sign` 签名。该密钥与常规 API key 不同，需在项目设置中单独生成。\n\n## 创建提现\n\n从商户余额创建一笔提现请求。\n\n`POST /v1/payout`\n\n### 请求参数\n\n| 字段 | 类型 | 必需 | 描述 |\n|------|------|------|------|\n| `currency` | string | 是 | 提现币种（详见 [References](/api/references)） |\n| `network` | string | 是 | 网络代码（详见 [References](/api/references)） |\n| `amount` | string | 是 | 提现金额 |\n| `to_address` | string | 是 | 收款方区块链地址 |\n| `order_id` | string | 否 | **幂等性键**——在项目内唯一。携带相同 `order_id` 的重复 `POST` 不会创建新提现，而是返回已存在的提现 |\n| `description` | string \\| null | 否 | 可选描述，最多 500 个字符，例如 `#client1`。 [交易描述](/api/general#transaction-description). |\n| `url_callback` | string | 否 | 提现 webhook URL。不传则不发送任何 webhook |\n| `memo` | string \\| null | 否 | destination tag / memo。目前仅 **TON** 与 **SOL** 网络使用；最大 255 字符 |\n| `from_currency` | string | 否 | 提现时从该源余额扣款并自动兑换为 `currency`。允许您以波动性资产（`BTC`、`ETH`、…）发起提现，同时将余额保留为稳定币 `USDT` —— 您无需自己持有波动性加密货币。传入 `\"USDT\"` 即可从 USDT 余额扣款 |\n| `fee_option` | string | 否 | 手续费扣除方式。`deduct`（默认）——网络与平台手续费从 `amount` 中扣除，收款方收到 `amount - fees`；`add`——手续费在 `amount` 之外加收，从商户余额扣除 `amount + fees`，收款方恰好收到 `amount` |\n\n> **INFO:** **幂等性。** 在同一项目内，提现按 `order_id` 唯一。携带相同 `order_id` 的重复 `POST` 是**安全的**——API 会返回已存在的提现而不会创建副本。生产环境务必传入 `order_id`。\n\n### 请求示例\n\n```bash\ncurl -X POST https://api.2328.io/api/v1/payout \\\n  -H \"Content-Type: application/json\" \\\n  -H \"User-Agent: MyShop/1.0 (+https://myshop.example)\" \\\n  -H \"project: YOUR_PROJECT_UUID\" \\\n  -H \"sign: YOUR_HMAC_SIGNATURE\" \\\n  -d '{\"currency\":\"TRX\",\"network\":\"TRX-TRC20\",\"amount\":\"1.00\",\"to_address\":\"TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t\",\"order_id\":\"9ed25264-8be4-439f-acf5-2a8732538d27\",\"description\":\"#client1\",\"url_callback\":\"https://your-site.com/webhook/payout\",\"memo\":null,\"fee_option\":\"deduct\"}'\n```\n\n```php\n<?php\nfunction apiSign(string $body, string $apiKey): string {\n    return hash_hmac('sha256', base64_encode($body), $apiKey);\n}\n\n$project = 'YOUR_PROJECT_UUID';\n$apiKey  = 'YOUR_PAYOUT_API_KEY';\n\n$data = [\n    'currency'     => 'TRX',\n    'network'      => 'TRX-TRC20',\n    'amount'       => '1.00',\n    'to_address'   => 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t',\n    'order_id'     => '9ed25264-8be4-439f-acf5-2a8732538d27',\n    'description'  => '#client1',\n    'url_callback' => 'https://your-site.com/webhook/payout',\n    'memo'         => null,\n    'fee_option'   => 'deduct',\n];\n\n$body = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);\n$sign = apiSign($body, $apiKey);\n\n$ch = curl_init('https://api.2328.io/api/v1/payout');\ncurl_setopt_array($ch, [\n    CURLOPT_RETURNTRANSFER => true,\n    CURLOPT_POST           => true,\n    CURLOPT_POSTFIELDS     => $body,\n    CURLOPT_HTTPHEADER     => [\n        'Content-Type: application/json',\n        'User-Agent: MyShop/1.0 (+https://myshop.example)',\n        \"project: $project\",\n        \"sign: $sign\",\n    ],\n]);\n$response = json_decode(curl_exec($ch), true);\n```\n\n```javascript\nimport { createHmac } from \"crypto\";\n\nfunction apiSign(body, apiKey) {\n  const base64 = Buffer.from(body, \"utf8\").toString(\"base64\");\n  return createHmac(\"sha256\", apiKey).update(base64).digest(\"hex\");\n}\n\nconst PROJECT_UUID    = \"YOUR_PROJECT_UUID\";\nconst PAYOUT_API_KEY  = process.env.PAYOUT_API_KEY;\n\nconst data = {\n  currency:     \"TRX\",\n  network:      \"TRX-TRC20\",\n  amount:       \"1.00\",\n  to_address:   \"TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t\",\n  order_id:     \"9ed25264-8be4-439f-acf5-2a8732538d27\",\n  description:  \"#client1\",\n  url_callback: \"https://your-site.com/webhook/payout\",\n  memo:         null,\n  fee_option:   \"deduct\",\n};\n\nconst body = JSON.stringify(data);\nconst sign = apiSign(body, PAYOUT_API_KEY);\n\nconst res = await fetch(\"https://api.2328.io/api/v1/payout\", {\n  method: \"POST\",\n  headers: {\n    \"Content-Type\": \"application/json\",\n    \"User-Agent\":   \"MyShop/1.0 (+https://myshop.example)\",\n    project:        PROJECT_UUID,\n    sign,\n  },\n  body,\n});\nconst json = await res.json();\n```\n\n```python\nimport json\nimport hmac\nimport hashlib\nimport base64\nimport httpx\n\ndef api_sign(body: str, api_key: str) -> str:\n    b64 = base64.b64encode(body.encode(\"utf-8\")).decode()\n    return hmac.new(api_key.encode(), b64.encode(), hashlib.sha256).hexdigest()\n\nPROJECT_UUID    = \"YOUR_PROJECT_UUID\"\nPAYOUT_API_KEY  = \"YOUR_PAYOUT_API_KEY\"\n\ndata = {\n    \"currency\":     \"TRX\",\n    \"network\":      \"TRX-TRC20\",\n    \"amount\":       \"1.00\",\n    \"to_address\":   \"TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t\",\n    \"order_id\":     \"9ed25264-8be4-439f-acf5-2a8732538d27\",\n    \"description\":  \"#client1\",\n    \"url_callback\": \"https://your-site.com/webhook/payout\",\n    \"memo\":         None,\n    \"fee_option\":   \"deduct\",\n}\n\nbody = json.dumps(data, separators=(\",\", \":\"), ensure_ascii=False)\nsign = api_sign(body, PAYOUT_API_KEY)\n\nr = httpx.post(\n    \"https://api.2328.io/api/v1/payout\",\n    headers={\n        \"Content-Type\": \"application/json\",\n        \"User-Agent\":   \"MyShop/1.0 (+https://myshop.example)\",\n        \"project\":      PROJECT_UUID,\n        \"sign\":         sign,\n    },\n    content=body.encode(\"utf-8\"),\n)\nresponse = r.json()\n```\n\n```go\npackage main\n\nimport (\n    \"bytes\"\n    \"crypto/hmac\"\n    \"crypto/sha256\"\n    \"encoding/base64\"\n    \"encoding/hex\"\n    \"encoding/json\"\n    \"net/http\"\n)\n\nfunc apiSign(body []byte, apiKey string) string {\n    b64 := base64.StdEncoding.EncodeToString(body)\n    h := hmac.New(sha256.New, []byte(apiKey))\n    h.Write([]byte(b64))\n    return hex.EncodeToString(h.Sum(nil))\n}\n\nfunc marshalCanonical(v any) ([]byte, error) {\n    var buf bytes.Buffer\n    enc := json.NewEncoder(&buf)\n    enc.SetEscapeHTML(false)\n    if err := enc.Encode(v); err != nil {\n        return nil, err\n    }\n    return bytes.TrimRight(buf.Bytes(), \"\\n\"), nil\n}\n\ntype CreatePayout struct {\n    Currency    string  `json:\"currency\"`\n    Network     string  `json:\"network\"`\n    Amount      string  `json:\"amount\"`\n    ToAddress   string  `json:\"to_address\"`\n    OrderID     string  `json:\"order_id\"`\n    Description string  `json:\"description\"`\n    URLCallback string  `json:\"url_callback\"`\n    Memo        *string `json:\"memo\"`\n    FeeOption   string  `json:\"fee_option\"`\n}\n\nfunc main() {\n    const projectUUID   = \"YOUR_PROJECT_UUID\"\n    const payoutAPIKey  = \"YOUR_PAYOUT_API_KEY\"\n\n    data := CreatePayout{\n        Currency:    \"TRX\",\n        Network:     \"TRX-TRC20\",\n        Amount:      \"1.00\",\n        ToAddress:   \"TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t\",\n        OrderID:     \"9ed25264-8be4-439f-acf5-2a8732538d27\",\n        Description: \"#client1\",\n        URLCallback: \"https://your-site.com/webhook/payout\",\n        Memo:        nil,\n        FeeOption:   \"deduct\",\n    }\n\n    body, err := marshalCanonical(data)\n    if err != nil {\n        panic(err)\n    }\n    sign := apiSign(body, payoutAPIKey)\n\n    req, _ := http.NewRequest(\"POST\",\n        \"https://api.2328.io/api/v1/payout\",\n        bytes.NewReader(body))\n    req.Header.Set(\"Content-Type\", \"application/json\")\n    req.Header.Set(\"User-Agent\", \"MyShop/1.0 (+https://myshop.example)\")\n    req.Header.Set(\"project\", projectUUID)\n    req.Header.Set(\"sign\", sign)\n\n    resp, err := http.DefaultClient.Do(req)\n    if err != nil {\n        panic(err)\n    }\n    defer resp.Body.Close()\n}\n```\n\n### 响应示例\n\n```json\n{\n  \"state\": 0,\n  \"result\": {\n    \"uuid\": \"019dea62-1727-72aa-ac2c-eaf2ade193ef\",\n    \"order_id\": \"9ed25264-8be4-439f-acf5-2a8732538d27\",\n    \"description\": \"#client1\",\n    \"status\": \"pending\",\n    \"currency\": \"TRX\",\n    \"network\": \"TRX-TRC20\",\n    \"amount\": \"1.00\",\n    \"merchant_amount\": \"1\",\n    \"network_amount\": \"0.89\",\n    \"amount_usd\": \"0.33\",\n    \"to_address\": \"TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t\",\n    \"memo\": null,\n    \"txid\": null,\n    \"tx_explorer_url\": null,\n    \"block_number\": null,\n    \"error_type\": null,\n    \"created_at\": \"2026-05-02T23:29:50+03:00\",\n    \"updated_at\": \"2026-05-02T23:29:50+03:00\"\n  }\n}\n```\n\n> **INFO:** `description` — 已保存的描述或 `null`，由以下经过身份验证的接口返回。 [交易描述](/api/general#transaction-description).\n> \n> `POST /v1/payout`; `POST /v1/payout/info`; `GET /v1/payout/status/{uuid}`.\n\n> **INFO:** **手续费。** 默认 `fee_option: deduct` —— 网络与平台手续费从 `amount` 中扣除（收款方收到 `amount - fees`）。传 `fee_option: add` 则手续费在 `amount` 之外加收 —— 收款方恰好收到 `amount`，商户被扣 `amount + fees`。\n\n## 计算提现\n\n在 **不创建提现** 也不扣除余额的情况下，估算提现金额与手续费。可在用户确认之前展示其将实际收到（或支付）的精确金额。\n\n`POST /v1/payout/calc`\n\n### 请求参数\n\n与 [创建提现](#create-payout) 完全一致 —— 字段相同，签名相同。`description`, `order_id`、`url_callback`、`to_address` 和 `memo` 也会被接受但被忽略：不会持久化任何提现，也不会发送 callback。\n\n`/v1/payout/calc` 忽略 `description`：它不影响费用，也不会被保存或返回。\n\n### 请求示例\n\n```bash\ncurl -X POST https://api.2328.io/api/v1/payout/calc \\\n  -H \"Content-Type: application/json\" \\\n  -H \"User-Agent: MyShop/1.0 (+https://myshop.example)\" \\\n  -H \"project: YOUR_PROJECT_UUID\" \\\n  -H \"sign: YOUR_HMAC_SIGNATURE\" \\\n  -d '{\"currency\":\"USDT\",\"network\":\"TRX-TRC20\",\"amount\":\"100\",\"fee_option\":\"add\"}'\n```\n\n### 响应示例\n\n```json\n{\n  \"state\": 0,\n  \"result\": {\n    \"currency\": \"USDT\",\n    \"network\": \"TRX-TRC20\",\n    \"amount\": \"100\",\n    \"fee_option\": \"add\",\n    \"merchant_amount\": \"103.00000000\",\n    \"network_amount\": \"100\",\n    \"total_fee\": \"3.00000000\",\n    \"total_fee_usd\": \"3.00000000\"\n  }\n}\n```\n\n> **INFO:** **仅预览。** 该接口是只读的 —— 不会扣除任何余额，也不会创建提现记录。可以随意调用，在你的界面中渲染手续费明细。\n\n## 提现信息\n\n通过系统 `uuid` 或您的 `order_id` 获取当前提现信息。\n\n`POST /v1/payout/info`\n\n- `uuid` — 创建提现时在 `result.uuid` 中返回的提现 UUID。\n- `order_id` — 创建提现时提供的您的提现标识符。\n\n至少需要提供 `uuid` 或 `order_id` 之一。如果同时提供，两者必须指向已认证项目中的同一笔提现。\n\n```bash\ncurl -X POST https://api.2328.io/api/v1/payout/info \\\n  -H \"Content-Type: application/json\" \\\n  -H \"User-Agent: MyShop/1.0 (+https://myshop.example)\" \\\n  -H \"project: YOUR_PROJECT_UUID\" \\\n  -H \"sign: YOUR_HMAC_SIGNATURE\" \\\n  -d '{\"order_id\":\"4dfdcc84402b1185b71cbe399321533e\"}'\n```\n\n请使用 Payout API key 根据准确的 JSON 请求体计算 `sign`。响应使用与下方状态端点相同的 `result` 结构。\n\n## 提现状态\n\n获取一笔提现请求的当前状态。\n\n`GET /v1/payout/status/{uuid}`\n\n### 路径参数\n\n| 字段 | 类型 | 必需 | 描述 |\n|------|------|------|------|\n| `uuid` | string | 是 | 提现 UUID（创建时来自 `result.uuid`） |\n\n### 响应示例\n\n```json\n{\n  \"state\": 0,\n  \"result\": {\n    \"uuid\": \"019dff1f-0dbd-7277-8d45-271e7775388f\",\n    \"order_id\": \"4dfdcc84402b1185b71cbe399321533e\",\n    \"description\": \"#client1\",\n    \"status\": \"completed\",\n    \"currency\": \"TRX\",\n    \"network\": \"TRX-TRC20\",\n    \"amount\": \"3.00\",\n    \"merchant_amount\": \"3.00\",\n    \"network_amount\": \"3.00\",\n    \"amount_usd\": \"1.04\",\n    \"to_address\": \"THauRv5tcucQRohXg8NiyGTk16DX1XQG5x\",\n    \"memo\": null,\n    \"txid\": \"9242e533703704ef3eaba840f70b4a26333e72c943377ee375fea17badb53def\",\n    \"tx_explorer_url\": \"https://tronscan.org/#/transaction/9242e533703704ef3eaba840f70b4a26333e72c943377ee375fea17badb53def\",\n    \"block_number\": null,\n    \"error_type\": null,\n    \"created_at\": \"2026-05-07T00:08:38+03:00\",\n    \"updated_at\": \"2026-05-07T00:08:54+03:00\",\n    \"confirmations\": {\n      \"current\": 20,\n      \"required\": 20\n    },\n    \"from_currency\": \"USDT\",\n    \"debited_amount\": \"1.050735\",\n    \"debited_currency\": \"USDT\"\n  }\n}\n```\n\n> **INFO:** 该 GET 请求使用空请求体计算签名：\n> `hash_hmac('sha256', base64_encode(''), $apiKey)`\n\n## 响应字段\n\n`POST /v1/payout`, `POST /v1/payout/info` 与 `GET /v1/payout/status/{uuid}` 返回的 `result` 包含以下字段：\n\n| 字段 | 类型 | 描述 |\n|------|------|------|\n| `uuid` | string | 系统分配的提现 UUID |\n| `order_id` | string | 您提供的提现标识符（项目内唯一） |\n| `description` | string \\| null | 可选描述，最多 500 个字符，例如 `#client1`。 [交易描述](/api/general#transaction-description). |\n| `status` | string | 当前提现状态（详见下文） |\n| `currency` | string | 提现币种 |\n| `network` | string | 网络代码 |\n| `amount` | string | 请求的提现金额 |\n| `merchant_amount` | string | 从商户余额扣除的金额 |\n| `confirmations` | object (optional) | 确认进度：`current` 为当前已观察到的确认数，`required` 为所需确认数。不可用时省略。 |\n| `network_amount` | string | 实际链上发送的金额（扣除网络与平台手续费后） |\n| `amount_usd` | string | 提现金额的美元等值 |\n| `to_address` | string | 收款方区块链地址 |\n| `memo` | string \\| null | destination tag / memo（TON、SOL）。其他网络为 `null` |\n| `txid` | string \\| null | 链上交易哈希。提交链上前为 `null` |\n| `tx_explorer_url` | string \\| null | 区块链浏览器中的交易链接。若没有 `txid` 或该转账为内部 P2P，则为 `null`。 |\n| `block_number` | int \\| null | 交易所在区块高度。包含进区块前为 `null` |\n| `error_type` | string \\| null | `status = failed` 时的失败原因（详见下文 Error types）；其他情况为 `null` |\n| `created_at` | string (ISO 8601) | 提现创建时间 |\n| `updated_at` | string (ISO 8601) | 状态最近一次更新时间 |\n| `confirmations` | object | 链上确认进度，`current` / `required`。交易广播后出现（参见 [References](/api/references#confirmation-progress)） |\n| `from_currency` | string \\| null | 使用自动兑换时，提现实际扣款的源余额（例如 `BTC` 提现的 `USDT`）。未发生兑换时为 `null` |\n| `debited_amount` | string \\| null | 转换后实际从源余额扣除的金额。仅在使用自动转换时存在 |\n| `debited_currency` | string \\| null | `debited_amount` 对应的扣款币种 |\n\n## 提现状态值\n\n`status` 字段可取以下值：\n\n| 状态 | 描述 |\n|------|------|\n| `pending` | 已创建，等待处理 |\n| `awaiting_confirmation` | 已广播到网络，等待确认——已填充 `txid` |\n| `completed` | 已成功完成 — `txid` 已设置 |\n| `failed` | 发送失败 — 详情见 `error_type` |\n| `cancelled` | 已取消 |\n\n## 错误类型\n\n当 `status = failed` 时，`error_type` 字段说明失败原因：\n\n| 代码 | 描述 |\n|------|------|\n| `aml_risk` | 提现被 AML 风控拦截（收款地址被标记为高风险） |\n\n## Webhook 通知\n\n当提现的 `status` 发生变化时，系统会向创建提现时传入的 `url_callback` 发送 `POST` webhook。如果未提供 `url_callback`，则不会为该笔提现发送任何 webhook。\n\n- **方法：** `POST`\n- **Content-Type：** `application/json`\n- **签名：** 请求体中的 `sign` 字段，使用 **Payout API key**（与签名提现请求时使用的密钥相同）计算。\n\n代付在交易广播到网络时（`status: awaiting_confirmation`，已填充 `txid`）发送一次 webhook，随后在变为 `completed` 或 `failed` 时再次发送。\n\n载荷遵循 `GET /v1/payout/status/{uuid}` 的 `result` 对象结构，但省略 `description`，并添加用于校验的 `sign`。\n\n### 载荷\n\n```json\n{\n  \"uuid\": \"019dff1f-0dbd-7277-8d45-271e7775388f\",\n  \"order_id\": \"4dfdcc84402b1185b71cbe399321533e\",\n  \"status\": \"completed\",\n  \"currency\": \"TRX\",\n  \"network\": \"TRX-TRC20\",\n  \"amount\": \"3.00\",\n  \"merchant_amount\": \"3.00\",\n  \"network_amount\": \"3.00\",\n  \"amount_usd\": \"1.04\",\n  \"to_address\": \"THauRv5tcucQRohXg8NiyGTk16DX1XQG5x\",\n  \"memo\": null,\n  \"txid\": \"9242e533703704ef3eaba840f70b4a26333e72c943377ee375fea17badb53def\",\n  \"tx_explorer_url\": \"https://tronscan.org/#/transaction/9242e533703704ef3eaba840f70b4a26333e72c943377ee375fea17badb53def\",\n  \"block_number\": null,\n  \"error_type\": null,\n  \"created_at\": \"2026-05-07T00:08:38+03:00\",\n  \"updated_at\": \"2026-05-07T00:08:54+03:00\",\n  \"confirmations\": {\n    \"current\": 20,\n    \"required\": 20\n  },\n  \"from_currency\": \"USDT\",\n  \"debited_amount\": \"1.050735\",\n  \"debited_currency\": \"USDT\",\n  \"sign\": \"925ad7bf3d6841864101f7cc2c7e30652e70a06cdb04dbe07a0129480000ce4a\"\n}\n```\n\n> **WARNING:** **校验签名：** 与[支付 webhook](/api/webhooks) 算法相同，但使用 **Payout API key** 而不是普通 API key。移除 `sign` 字段，将剩余载荷转为 JSON、Base64 编码，再计算 `hash_hmac('sha256', $base64, $payoutApiKey)` 与收到的 `sign` 比较。"
+  },
+  {
+    "slug": "static-wallets",
+    "locale": "zh",
+    "title": "静态钱包",
+    "description": "与特定订单或用户绑定的永久存款地址，适合周期性和长期支付场景。",
+    "headings": [
+      {
+        "level": 2,
+        "text": "创建静态钱包",
+        "slug": "create-static-wallet"
+      },
+      {
+        "level": 3,
+        "text": "请求参数",
+        "slug": "request-parameters"
+      },
+      {
+        "level": 3,
+        "text": "请求示例",
+        "slug": "request-example"
+      },
+      {
+        "level": 3,
+        "text": "响应示例",
+        "slug": "response-example"
+      },
+      {
+        "level": 2,
+        "text": "钱包信息",
+        "slug": "wallet-info"
+      },
+      {
+        "level": 2,
+        "text": "钱包列表",
+        "slug": "request-parameters-1"
+      },
+      {
+        "level": 2,
+        "text": "启用 / 禁用钱包",
+        "slug": "response-example-1"
+      },
+      {
+        "level": 2,
+        "text": "钱包交易记录",
+        "slug": "wallet-list"
+      },
+      {
+        "level": 2,
+        "text": "静态钱包 webhook",
+        "slug": "request-parameters-2"
+      },
+      {
+        "level": 3,
+        "text": "Webhook 载荷",
+        "slug": "response-example-2"
+      },
+      {
+        "level": 3,
+        "text": "字段说明",
+        "slug": "enable--disable-wallet"
+      },
+      {
+        "level": 2,
+        "text": "最佳实践",
+        "slug": "request"
+      },
+      {
+        "level": 2,
+        "text": "生命周期和 idempotency",
+        "slug": "lifecycle-and-idempotency"
+      },
+      {
+        "level": 2,
+        "text": "启用和禁用语义",
+        "slug": "enable-and-disable-semantics"
+      },
+      {
+        "level": 2,
+        "text": "Static wallet 边缘情况",
+        "slug": "static-wallet-edge-cases"
+      },
+      {
+        "level": 2,
+        "text": "Reconciliation 型号",
+        "slug": "reconciliation-model"
+      }
+    ],
+    "markdown": "静态钱包是用于接收加密货币付款的永久地址，与特定的 `order_id` 关联，按 `project_id + order_id + currency + network` 组合保持唯一。\n\n适用场景：\n\n- 来自同一用户的周期性存款\n- 显示在用户资料页的长期收款地址\n- 希望为每位用户保留稳定地址的高频充值场景\n\n## 创建静态钱包\n\n`POST /v1/static-wallet`\n\n### 请求参数\n\n| 字段 | 类型 | 必需 | 描述 |\n|------|------|------|------|\n| `currency` | string | 是 | 加密货币（USDT、BTC、ETH 等） |\n| `network` | string | 是 | 网络代码 |\n| `order_id` | string | 是 | 您的订单 / 用户 ID（最多 255 个字符） |\n| `description` | string \\| null | 否 | 可选描述，最多 500 个字符，例如 `#client1`。 [交易描述](/api/general#transaction-description). |\n| `label` | string | 否 | 钱包标签（最多 255 个字符） |\n| `url_callback` | string | 是 | webhook 通知 URL |\n| `invite_code` | string | 否 | 推荐人代码 |\n\n### 请求示例\n\n```json\n{\n  \"currency\": \"USDT\",\n  \"network\": \"TRX-TRC20\",\n  \"order_id\": \"USER-123\",\n  \"description\": \"#client1\",\n  \"label\": \"User deposit #123\",\n  \"url_callback\": \"https://your-site.com/webhook/static\"\n}\n```\n\n### 响应示例\n\n```json\n{\n  \"state\": 0,\n  \"result\": {\n    \"uuid\": \"019b2265-34d8-7001-a230-8f97de90d481\",\n    \"address\": \"TXYZabc123...\",\n    \"currency\": \"USDT\",\n    \"network\": \"TRX-TRC20\",\n    \"label\": \"User deposit #123\",\n    \"order_id\": \"USER-123\",\n    \"description\": \"#client1\",\n    \"status\": \"active\",\n    \"url\": \"https://go.2328.io/static/019b2265-34d8-7001-a230-8f97de90d481\",\n    \"created_at\": \"2026-01-20T12:00:00Z\",\n    \"qr\": \"data:image/png;base64,iVBORw0...\"\n  }\n}\n```\n\n> **INFO:** `description` — 已保存的描述或 `null`，由以下经过身份验证的接口返回。 [交易描述](/api/general#transaction-description).\n> \n> `POST /v1/static-wallet`; `POST /v1/static-wallet/info`; `POST /v1/static-wallet/list`; `POST /v1/static-wallet/transactions`.\n\n## 钱包信息\n\n通过 `uuid` 或 `address` 获取静态钱包信息。\n\n`POST /v1/static-wallet/info`\n\n| 字段 | 类型 | 必需 | 描述 |\n|------|------|------|------|\n| `uuid` | string | 是* | 静态钱包 UUID |\n| `address` | string | 是* | 区块链钱包地址 |\n\n> **INFO:** `uuid` 或 `address` 至少需要提供一个。\n\n## 钱包列表\n\n`POST /v1/static-wallet/list`\n\n| 字段 | 类型 | 必需 | 描述 |\n|------|------|------|------|\n| `status` | string | 否 | 按状态过滤（`active`、`inactive`） |\n| `currency` | string | 否 | 按币种过滤 |\n| `network` | string | 否 | 按网络过滤 |\n| `order_id` | string | 否 | 按 order_id 过滤 |\n| `page` | int | 否 | 页码（默认：1） |\n| `per_page` | int | 否 | 每页条数（默认：20，最大：100） |\n\n## 启用 / 禁用钱包\n\n切换静态钱包是否接受新的支付。\n\n`POST /v1/static-wallet/disable`\n\n`POST /v1/static-wallet/enable`\n\n两个端点都只接受单一参数：\n\n```json\n{\n  \"uuid\": \"019b2265-34d8-7001-a230-8f97de90d481\"\n}\n```\n\n## 钱包交易记录\n\n获取静态钱包收到的所有充值。\n\n`POST /v1/static-wallet/transactions`\n\n| 字段 | 类型 | 必需 | 描述 |\n|------|------|------|------|\n| `uuid` | string | 是 | 静态钱包 UUID |\n| `date_from` | date | 否 | 起始日期（YYYY-MM-DD） |\n| `date_to` | date | 否 | 结束日期（YYYY-MM-DD） |\n| `page` | int | 否 | 页码（默认：1） |\n| `per_page` | int | 否 | 每页条数（默认：15，最大：5000） |\n\n## 静态钱包 webhook\n\n当静态钱包收到付款时，系统会向 `url_callback` 发送 webhook。\n\n> **WARNING:** 静态钱包 webhook 与常规支付 webhook 格式不同。特别是，静态钱包 webhook 包含 `merchant_amount` 字段，应使用该字段进行入账。\n\n### Webhook 载荷\n\n```json\n{\n  \"uuid\": \"a28b293f-5c76-4053-8062-ae9ca4ab784b\",\n  \"order_id\": \"USER-7666308594\",\n  \"amount\": \"10.00000000\",\n  \"currency\": \"USDT\",\n  \"amount_usd\": \"10.00000000\",\n  \"exchange_rate\": \"1.00000000\",\n  \"payer_currency\": \"USDT\",\n  \"payer_amount\": \"10.00000000\",\n  \"network\": \"TRX-TRC20\",\n  \"address\": \"TMU9Tgpchvgbywkbj5SdC8KJS73t5m3M7G\",\n  \"payment_status\": \"paid\",\n  \"txid\": \"8369ede26a0da05b1bae154b4bb4072eb2453db30ba86b21831902670929454f\",\n  \"tx_explorer_url\": \"https://tronscan.org/#/transaction/8369ede26a0da05b1bae154b4bb4072eb2453db30ba86b21831902670929454f\",\n  \"payment_amount\": \"10.00000000\",\n  \"merchant_amount\": \"9.920000000000000000\",\n  \"created_at\": \"2026-05-09T16:13:04+03:00\",\n  \"confirmations\": {\n    \"current\": 20,\n    \"required\": 20\n  },\n  \"sign\": \"dd958d1405febce670a9a196e9141784b9f2a5f39cd6d1832d6f3f68d0de1e10\"\n}\n```\n\n> **INFO:** 静态钱包 webhook **不包含** `url` 与 `expires_at`（地址是永久的，不存在会话概念），但**包含** `exchange_rate` 与 `created_at`。\n> \n> Webhook 不包含 `description`。\n\n### 字段说明\n\n| 字段 | 类型 | 说明 |\n|------|------|------|\n| `uuid` | string | 本次充值的交易（账单）UUID |\n| `order_id` | string | 您配置的静态钱包 `order_id` |\n| `amount` | decimal (8 位小数) | 收到的加密货币金额 |\n| `currency` | string | 收到的加密货币（与钱包 `currency` 一致） |\n| `amount_usd` | decimal (8 位小数) | 收款时的美元等值 |\n| `exchange_rate` | decimal | 加密货币 / 美元的汇率 |\n| `payer_currency` | string | 静态钱包场景下与 `currency` 一致 |\n| `payer_amount` | decimal (8 位小数) | 静态钱包场景下与 `amount` 一致 |\n| `network` | string | 区块链网络 |\n| `address` | string | 静态钱包地址 |\n| `payment_status` | string | ?????????? `paid`?AML ?????????????? `aml_lock` |\n| `txid` | string | 链上交易哈希 |\n| `tx_explorer_url` | string \\| null | 区块链浏览器中的交易链接。若没有 `txid` 或该转账为内部 P2P，则为 `null`。 |\n| `payment_amount` | decimal (8 位小数) | 与 `amount` 一致 |\n| `merchant_amount` | decimal (18 位小数) | **扣除手续费后的入账金额** — 应使用此字段为用户入账 |\n| `confirmations` | object (optional) | 确认进度：`current` 为当前已观察到的确认数，`required` 为所需确认数。不可用时省略。 |\n| `created_at` | string (ISO 8601) | 收到充值的时间 |\n| `sign` | string (hex) | 载荷的 HMAC-SHA256 签名 |\n\n## 最佳实践\n\n- **唯一的 `order_id`** — 为每个用户或订单使用唯一的 `order_id`\n- **幂等性** — 入账前先按 `txid` 去重，避免重复入账\n- **校验签名** — 入账资金前务必校验 `sign` 签名\n- **使用 `merchant_amount`** — 按 `merchant_amount`（而非 `payment_amount`）为用户入账\n\n## 生命周期和 idempotency\n\nstatic wallet 是可重复使用的存款身份，而不是 invoice。它没有预期金额，也没有到期日。一个地址在其生命周期内可以产生任意数量的存款交易。\n\n对于同一个 merchant 项目，创建为 idempotent、`order_id`、`currency` 和 `network`：返回现有钱包。保持该元组稳定并保留返回的钱包`uuid`；请勿在每次同一客户打开存款屏幕时使用新的 `order_id`。\n\n充值idempotency与钱包idempotency不同：\n\n- `order_id` 标识可重复使用的钱包/客户映射；\n- 钱包`uuid`标识永久钱包记录；\n- webhook `uuid` 识别出一笔检测到的存款交易；\n- `txid` 标识链上转账，是记入的主去重密钥。\n\n对已处理的链/网络/txid 身份使用数据库唯一性约束，并在记入客户内部余额的同一交易中声明它。\n\n## 启用和禁用语义\n\n禁用钱包会阻止应用程序将其作为活动存款目标处理；它不会删除地址或其历史记录，也无法停止用户已发送的区块链传输。\n\n> **DANGER:** 切勿告诉用户发送到非活动地址的资金会自动退回。区块链转账是不可逆转的。仅在从用户界面中删除地址后禁用，并保留针对延迟存款的操作恢复程序。\n\n重新启用会保留相同的钱包身份和地址。不要仅仅为了改变标签而创建替代品；标签不是 settlement 标识符。\n\n## Static wallet 边缘情况\n\n| 情况 | 正确处理 |\n|-----------|------------------|\n| 重复创建请求 | 接受返回的现有钱包并验证其持久元组，而不是期待新地址。 |\n| 向一个地址进行多笔存款 | 为每笔交易创建单独的本地存款行`uuid`/`txid`；切勿将钱包本身标记为“已付款”。 |\n| 重复 webhook | 找到已经提交的txid后返回HTTP 200；永远不要再赊账。 |\n| 确认延迟或链重新观察 | 继续处理 idempotent 并从 `/v1/static-wallet/transactions` 进行调节。 |\n| 存款低于最低 auto-convert | 预计源货币信贷没有完成 `convert` 块。 |\n| Auto-convert 成功 | 分别存储源付款值和目标 `convert` 结果。 |\n| 错误的令牌或错误的网络 | 请勿伪造信用。记录证据并升级为支持/恢复，因为可恢复性是特定于链的。 |\n| 基于备忘录/标签的链 | 显示并验证平台返回的每个目标字段；当需要备忘录时，仅地址可能是不够的。 |\n| 反洗钱锁定 | 在通过合规流程发布权威状态之前，请勿信任最终用户。 |\n| 地址显示后钱包被禁用 | 立即将其从 UI 中删除，但继续监控延迟传输的操作警报。 |\n\n## Reconciliation 型号\n\n运行定期作业，对 `/v1/static-wallet/transactions` 进行分页，按 txid 更新插入存款，并将其 `merchant_amount`、状态和可选转换结果与您的内部分类帐进行比较。 Webhook 交付应该使 reconciliation 快速，但 reconciliation 必须使其完整。"
+  },
+  {
+    "slug": "converts",
+    "locale": "zh",
+    "title": "Convert API",
+    "description": "直接从商户余额中进行加密货币兑换 — 获取实时报价并按市场价格执行。",
+    "headings": [
+      {
+        "level": 2,
+        "text": "获取兑换报价",
+        "slug": "get-conversion-price"
+      },
+      {
+        "level": 3,
+        "text": "请求参数",
+        "slug": "request-parameters"
+      },
+      {
+        "level": 4,
+        "text": "响应字段",
+        "slug": "response-fields"
+      },
+      {
+        "level": 2,
+        "text": "执行兑换",
+        "slug": "execute-convert"
+      },
+      {
+        "level": 3,
+        "text": "请求参数",
+        "slug": "request-parameters-1"
+      },
+      {
+        "level": 4,
+        "text": "响应字段",
+        "slug": "response-fields-1"
+      },
+      {
+        "level": 4,
+        "text": "兑换状态",
+        "slug": "convert-statuses"
+      },
+      {
+        "level": 2,
+        "text": "错误",
+        "slug": "errors"
+      },
+      {
+        "level": 2,
+        "text": "收款自动转换",
+        "slug": "automatic-conversion-of-incoming-payments"
+      },
+      {
+        "level": 3,
+        "text": "Auto-convert 故障和 fallback",
+        "slug": "auto-convert-failure-and-fallback"
+      },
+      {
+        "level": 3,
+        "text": "Auto-convert 验收测试",
+        "slug": "auto-convert-acceptance-tests"
+      },
+      {
+        "level": 2,
+        "text": "手动转换边箱",
+        "slug": "manual-conversion-edge-cases"
+      }
+    ],
+    "markdown": "Convert API 允许您按当前市场价格在商户余额持有的各币种之间进行兑换 — 与商户后台「兑换」标签页背后使用的是同一套引擎，现在可以从您的后端直接调用。\n\n> **WARNING:** Convert 相关接口使用您的**常规 API 密钥**签名 —— 与用于 [Payment API](/api/payments) 请求的密钥相同，**不是** Payout API 密钥。执行兑换会立即借记并贷记您的商户余额，因此请像对待任何涉及资金的凭证一样谨慎对待此密钥。\n\n## 获取兑换报价\n\n按当前市场价格返回兑换的指示性报价 —— 包括有效汇率和最终金额。此调用不会扣款也不会锁定资金；您可以在执行前多次调用。\n\n`POST /v1/convert/price`\n\n### 请求参数\n\n| 字段 | 类型 | 是否必填 | 说明 | 值 |\n|------|------|----------|------|-----|\n| `from_currency` | string | 是 | 兑换的来源币种 | `BTC`, `ETH`, `USDT`, `USDC`, `TRX`, `BNB`, `GRAM`, `SOL`, `POL`, `LTC`, `DASH`, `DOGE`, `ZEC`, `XRP`, `XMR` |\n| `to_currency` | string | 是 | 兑换的目标币种，必须与 `from_currency` 不同 | `USDT`, `USDC`, `BTC`, `ETH`, `TRX`, `BNB`, `GRAM`, `SOL`, `POL`, `LTC`, `DASH`, `DOGE`, `ZEC`, `XRP`, `XMR` |\n| `amount` | decimal | 是 | 兑换金额，须大于 `0` |  |\n| `amount_type` | string | 是 | `amount` 所指代的一方 | `from`, `to` |\n\n> **INFO:** `amount_type=from` 表示精确花费 `amount` 数量的 `from_currency`；`amount_type=to` 表示精确获得 `amount` 数量的 `to_currency`。\n\n**🟢 200 OK** · `application/json`\n\n```json\n{\n  \"state\": 0,\n  \"result\": {\n    \"success\": true,\n    \"from_currency\": \"BTC\",\n    \"to_currency\": \"USDT\",\n    \"amount_type\": \"from\",\n    \"from_amount\": \"0.01000000\",\n    \"to_amount\": \"947.86690000\",\n    \"effective_rate\": \"94786.69000000\",\n    \"from_amount_usd\": \"947.87\",\n    \"to_amount_usd\": \"947.87\"\n  }\n}\n```\n\n#### 响应字段\n\n| 字段 | 类型 | 说明 |\n|------|------|------|\n| `success` | boolean | 报价是否计算成功 |\n| `from_currency` | string | 来源币种 |\n| `to_currency` | string | 目标币种 |\n| `amount_type` | string | 与请求中的 `amount_type` 一致 |\n| `from_amount` | string | 将要以 `from_currency` 扣款的金额 |\n| `to_amount` | string | 将要以 `to_currency` 到账的金额 |\n| `effective_rate` | string | 应用于此报价的汇率 —— 1 个单位 `from_currency` 兑换为 `to_currency` 的数量（已包含平台定价） |\n| `from_amount_usd` | string \\| null | `from_amount` 的美元等值 |\n| `to_amount_usd` | string \\| null | `to_amount` 的美元等值 |\n\n- 该报价**仅供参考** —— 从获取报价到执行兑换之间，市场价格可能发生变化。\n- 此调用不会扣款也不会锁定资金。\n\n> Use your project UUID and the endpoint-appropriate API key from the merchant dashboard.\n\n#### Interactive request: `POST /v1/convert/price`\n  - `from_currency` (enum, required): BTC,ETH,USDT,USDC,TRX,BNB,GRAM,SOL,POL,LTC,DASH,DOGE,ZEC,XRP,XMR\n  - `to_currency` (enum, required): USDT,USDC,BTC,ETH,TRX,BNB,GRAM,SOL,POL,LTC,DASH,DOGE,ZEC,XRP,XMR\n  - `amount` (decimal, required)\n  - `amount_type` (enum, required): from,to\n\n## 执行兑换\n\n按当前市场价格执行兑换并更新您的商户余额。这里没有单独的「确认报价」步骤 —— 直接使用您想要兑换的金额调用本接口即可。\n\n`POST /v1/convert`\n\n> **INFO:** **幂等性。** 在首次调用后约一分钟内，重复完全相同的请求（相同的 `from_currency`、`to_currency`、`amount`、`amount_type`）会返回已存在的兑换记录，而不会再创建一笔新的。超过该窗口后，相同的请求将被视为一次新的兑换 —— 遇到超时请先检查上一次调用的结果，不要盲目重试。\n\n> **WARNING:** 本接口对每个调用方限制为**每分钟 10 次请求** —— 比通用 API 限速更严格，因为每次调用都会移动真实余额。\n\n### 请求参数\n\n| 字段 | 类型 | 是否必填 | 说明 | 值 |\n|------|------|----------|------|-----|\n| `from_currency` | string | 是 | 兑换的来源币种 | `BTC`, `ETH`, `USDT`, `USDC`, `TRX`, `BNB`, `GRAM`, `SOL`, `POL`, `LTC`, `DASH`, `DOGE`, `ZEC`, `XRP`, `XMR` |\n| `to_currency` | string | 是 | 兑换的目标币种，必须与 `from_currency` 不同 | `USDT`, `USDC`, `BTC`, `ETH`, `TRX`, `BNB`, `GRAM`, `SOL`, `POL`, `LTC`, `DASH`, `DOGE`, `ZEC`, `XRP`, `XMR` |\n| `amount` | decimal | 是 | 兑换金额，须大于 `0` |  |\n| `amount_type` | string | 是 | `amount` 所指代的一方 | `from`, `to` |\n\n**🟢 200 OK** · `application/json`\n\n```json\n{\n  \"state\": 0,\n  \"result\": {\n    \"id\": 12345,\n    \"type\": \"manual\",\n    \"status\": \"completed\",\n    \"from_currency\": \"BTC\",\n    \"to_currency\": \"USDT\",\n    \"from_amount\": \"0.01000000\",\n    \"requested_from_amount\": \"0.01000000\",\n    \"refund_amount\": null,\n    \"to_amount\": \"947.86690000\",\n    \"exchange_rate\": \"94786.69000000\",\n    \"fee_amount\": \"0.00000000\",\n    \"from_amount_usd\": \"947.87\",\n    \"to_amount_usd\": \"947.87\",\n    \"processed_at\": \"2026-01-20T15:30:24Z\",\n    \"created_at\": \"2026-01-20T15:30:22Z\"\n  }\n}\n```\n\n#### 响应字段\n\n| 字段 | 类型 | 说明 |\n|------|------|------|\n| `id` | int | 系统分配的兑换订单 ID |\n| `type` | string | 本接口始终为 `manual` |\n| `status` | string | 当前状态（见下方「兑换状态」） |\n| `from_currency` | string | 来源币种 |\n| `to_currency` | string | 目标币种 |\n| `from_amount` | string | 以 `from_currency` 计的扣款金额 |\n| `requested_from_amount` | string \\| null | 当 `amount_type = from` 时，您原始请求的来源金额。当 `amount_type = to` 时为 `null` |\n| `refund_amount` | string \\| null | 部分成交后退还给您的预扣款项部分。若订单完全成交则为 `null` |\n| `to_amount` | string | 以 `to_currency` 计的到账金额 |\n| `exchange_rate` | string | 本次兑换实际使用的汇率 —— 1 个单位 `from_currency` 兑换为 `to_currency` 的数量（已包含平台定价） |\n| `fee_amount` | string | 本次兑换收取的平台费用，币种为 `from_currency` 或 `to_currency`（取决于交易方向）。已计入 `exchange_rate`，此处仅作透明展示 |\n| `from_amount_usd` | string \\| null | `from_amount` 的美元等值 |\n| `to_amount_usd` | string \\| null | `to_amount` 的美元等值 |\n| `processed_at` | string (ISO 8601) \\| null | 兑换执行完成的时间。处理中时为 `null` |\n| `created_at` | string (ISO 8601) | 兑换订单创建时间 |\n\n#### 兑换状态\n\n| 状态 | 说明 |\n|------|------|\n| `pending` | 已创建，尚未提交至市场 |\n| `processing` | 余额已锁定，订单已提交至市场 |\n| `completed` | 已完全执行 —— `to_amount` 已到账 |\n| `failed` | 执行失败 —— 已预扣的金额已自动退还 |\n| `partially_completed` | 仅适用于没有直接市场（通过中间币种路由）的币种对：第一段兑换已完成，但第二段失败。您将获得中间币种而非 `to_currency` —— 请再次兑换以达成原目标 |\n\n#### Interactive request: `POST /v1/convert`\n  - `from_currency` (enum, required): BTC,ETH,USDT,USDC,TRX,BNB,GRAM,SOL,POL,LTC,DASH,DOGE,ZEC,XRP,XMR\n  - `to_currency` (enum, required): USDT,USDC,BTC,ETH,TRX,BNB,GRAM,SOL,POL,LTC,DASH,DOGE,ZEC,XRP,XMR\n  - `amount` (decimal, required)\n  - `amount_type` (enum, required): from,to\n\n## 错误\n\n失败时响应中 `state` 为 `1`，并包含 `error_code` —— `/v1/convert/price` 与 `/v1/convert` 共用：\n\n**🔴 422 / 400** · `application/json`\n\n```json\n{\n  \"state\": 1,\n  \"error_code\": \"amount_too_small\",\n  \"errors\": {\n    \"amount\": \"Amount is too small for this conversion. Please increase the amount and try again.\"\n  }\n}\n```\n\n| `error_code` | HTTP 状态码 | 说明 |\n|--------------|-------------|------|\n| `validation_failed` | 422 | 参数无效或缺失，或触发了业务规则限制（例如余额不足）—— 详见 `errors` 字段 |\n| `amount_too_small` | 422 | `amount` 低于该币种对的最小可交易额度 |\n| `convert_unavailable` | 400 | 当前无法执行该兑换（行情数据不可用，或两种币种之间没有可用路径）—— 请稍后重试 |\n| `internal_error` | 400 | 处理请求时发生意外的服务器错误 |\n\n## 收款自动转换\n\nAuto-convert 是传入 invoice 和静态钱包积分的项目设置。它是在 merchant 仪表板中配置的，而不是通过向 `/v1/payment` 添加字段来配置的。每个规则选择一种或多种源货币和目标货币。\n\n转换完成后，付款信息和 merchant webhooks 可以包括：\n\n```json\n{\n  \"payment_amount\": \"0.14800000\",\n  \"merchant_amount\": \"0.146520000000000000\",\n  \"payer_currency\": \"XMR\",\n  \"convert\": {\n    \"to_currency\": \"USDT\",\n    \"rate\": \"323.21000000\",\n    \"amount\": \"47.262015740000000000\"\n  }\n}\n```\n\n金额域有意分开：\n\n- `payment_amount` — 在源支付货币中在链上检测到的内容；\n- `merchant_amount` — 换算前归属于 merchant 的净来源金额；\n- `convert.amount` — `convert.to_currency` 中贷记的金额；\n- `convert.rate` — 已执行的转换汇率，而不是您应该在本地重新计算的价格。\n\n> **WARNING:** 缺少 `convert` 是有意义的：转换可能尚未完成，可能未针对该源进行配置，或者可能已回退到源货币信用。切勿根据 `/exchange-rates` 或公开市场价格发明目标金额。\n\n### Auto-convert 故障和 fallback\n\n转换是接收区块链付款的下游。市场可用性、最小订单规模、精度限制、交易超时和可执行流动性不足可能会延迟或阻止转换。\n\n- 低于全球/项目最低限额的存款绕过转换管道并记入源货币。\n- 瞬时失败可以异步重试。\n- 在 retry 政策用尽后，大额或不可交易的存款可以回落至源货币信用。\n- 因此，即使未发生所需的目标货币转换，付款也可能有效。\n\n您的集成应首先保留已验证的付款，然后根据付款信息、可选的 `convert` 块和 merchant 余额协调实际记入的货币。在等待您自己的分析或通知系统时，请勿阻止付款 webhook 的确认。\n\n### Auto-convert 验收测试\n\n至少测试：成功的直接转换、桥接/多跳转换、dust 低于最小值、瞬时 retry、fallback 到源货币、支付不足、支付过多、重复 webhook、缺失 `convert` 以及reconciliation 在模棱两可的 timeout 之后。\n\n## 手动转换边箱\n\n- `/v1/convert/price` 是指示性预览；市场变动可以改变执行结果。\n- `amount_type: from` 修复源端请求，而 `amount_type: to` 请求目标端金额。呈现确认 UI 时请勿交换含义。\n- 没有直接市场的货币对可以通过中间货币进行路由。如果仅完成一条腿，则 `partially_completed` 报告中间信用。\n- 如果执行调用超时，请在重试之前进行协调。即使 HTTP 响应丢失，市价订单也可以执行。\n- 将 `failed` 视为要调节的状态，而不是允许应用本地补偿余额条目；该平台拥有借记/退款会计。"
+  },
+  {
+    "slug": "directions",
+    "locale": "zh",
+    "title": "Directions",
+    "description": "Retrieve the list of available deposit and withdrawal directions with their current statuses and fees.",
+    "headings": [
+      {
+        "level": 2,
+        "text": "List directions",
+        "slug": "list-directions"
+      },
+      {
+        "level": 3,
+        "text": "Request example",
+        "slug": "request-example"
+      },
+      {
+        "level": 3,
+        "text": "Response example",
+        "slug": "response-example"
+      },
+      {
+        "level": 3,
+        "text": "Response fields",
+        "slug": "response-fields"
+      },
+      {
+        "level": 3,
+        "text": "Direction statuses",
+        "slug": "direction-statuses"
+      },
+      {
+        "level": 3,
+        "text": "Withdrawal fee types",
+        "slug": "withdrawal-fee-types"
+      }
+    ],
+    "markdown": "The endpoint returns all supported currency + network pairs with their current statuses, limits, and estimated withdrawal fees. Use it to dynamically build a currency selector UI and show users the withdrawal cost upfront.\n\n## List directions\n\n`GET /v1/directions`\n\nNo authentication is required beyond the standard project signature. For a GET request, sign an empty body:\n`hash_hmac('sha256', base64_encode(''), $apiKey)`\n\n> **INFO:** Sign the request with an empty body:\n> `hash_hmac('sha256', base64_encode(''), $apiKey)`\n\n### Request example\n\n```bash\ncurl -X GET https://api.2328.io/api/v1/directions \\\n  -H \"project: YOUR_PROJECT_UUID\" \\\n  -H \"sign: YOUR_HMAC_SIGNATURE\"\n```\n\n### Response example\n\n```json\n{\n  \"state\": 0,\n  \"result\": [\n    {\n      \"network\": \"Tron\",\n      \"currency\": \"USDT\",\n      \"deposit_status\": \"active\",\n      \"withdrawal_status\": \"active\",\n      \"min_deposit\": \"1.000000000000000000\",\n      \"max_deposit\": \"50000.000000000000000000\",\n      \"min_withdrawal\": \"5.000000000000000000\",\n      \"max_withdrawal\": \"50000.000000000000000000\",\n      \"deposit_fee_percent\": \"1.00\",\n      \"withdrawal_fee\": \"2.500000000000000000\",\n      \"withdrawal_fee_type\": \"fixed\"\n    },\n    {\n      \"network\": \"Bitcoin\",\n      \"currency\": \"BTC\",\n      \"deposit_status\": \"inactive\",\n      \"withdrawal_status\": \"active\",\n      \"min_deposit\": \"0.000100000000000000\",\n      \"max_deposit\": \"2.000000000000000000\",\n      \"min_withdrawal\": \"0.000100000000000000\",\n      \"max_withdrawal\": \"2.000000000000000000\",\n      \"deposit_fee_percent\": \"1.00\",\n      \"withdrawal_fee\": null,\n      \"withdrawal_fee_type\": \"estimated\"\n    }\n  ]\n}\n```\n\n### Response fields\n\n| Field | Type | Description |\n|-------|------|-------------|\n| `network` | string | Network name (e.g. `Tron`, `Bitcoin`, `Ethereum`) |\n| `currency` | string | Currency code (e.g. `USDT`, `BTC`, `ETH`) |\n| `deposit_status` | string | Deposit availability status (see below) |\n| `withdrawal_status` | string | Withdrawal availability status (see below) |\n| `min_deposit` | string \\| null | Minimum deposit amount. `null` — no limit |\n| `max_deposit` | string \\| null | Maximum deposit amount. `null` — no limit |\n| `min_withdrawal` | string \\| null | Minimum withdrawal amount. `null` — no limit |\n| `max_withdrawal` | string \\| null | Maximum withdrawal amount. `null` — no limit |\n| `deposit_fee_percent` | string | Effective deposit fee percentage for the authorized project and this direction. For example, `1.00` means 1% |\n| `withdrawal_fee` | string \\| null | Estimated withdrawal fee in the direction's currency. `null` — not available yet |\n| `withdrawal_fee_type` | string | Fee type: `fixed`, `estimated`, or `unknown` (see below) |\n\n### Direction statuses\n\n| Status | Description |\n|--------|-------------|\n| `active` | Direction is fully operational |\n| `inactive` | Temporarily unavailable (maintenance) |\n| `disabled` | Not supported |\n\n> **WARNING:** If `deposit_status` or `withdrawal_status` is anything other than `active`, the corresponding operation will be rejected with a [`direction_disabled`](#direction-disabled-error) error. Use this endpoint to hide unavailable directions in your UI before the user attempts an operation.\n\n### Withdrawal fee types\n\n| Type | Description |\n|------|-------------|\n| `fixed` | Fixed fee amount in the `withdrawal_fee` field |\n| `estimated` | Estimated fee based on the current network fee. The final amount may differ slightly — use [`/v1/payout/calc`](/api/payouts#calculate-payout) for a precise quote |\n| `unknown` | No fee configured for this direction |"
+  },
+  {
+    "slug": "balance",
+    "locale": "zh",
+    "title": "余额",
+    "description": "获取项目中所有商户账户的余额列表。",
+    "headings": [
+      {
+        "level": 2,
+        "text": "获取余额",
+        "slug": "get-balance"
+      },
+      {
+        "level": 3,
+        "text": "响应字段",
+        "slug": "response-fields"
+      },
+      {
+        "level": 3,
+        "text": "响应示例",
+        "slug": "response-example"
+      }
+    ],
+    "markdown": "Balance 接口返回项目内所有商户账户、各账户可用余额、美元等值，以及因 AML 而锁定的金额。\n\n## 获取余额\n\n返回商户账户列表。该请求无请求体 — 签名基于空字符串计算。\n\n### 响应字段\n\n`result` 中的每个账户包含：\n\n| 字段 | 类型 | 说明 |\n|------|------|------|\n| `uuid` | string | 账户 UUID |\n| `status` | string | 账户状态（`active`、`disabled`） |\n| `currency_code` | string | 账户币种 |\n| `balance` | decimal | 可用余额 |\n| `balance_usd` | decimal | 可用余额的美元等值 |\n| `locked_balance` | decimal | 因 AML 锁定的金额 |\n\n### 响应示例\n\n```json\n{\n  \"state\": 0,\n  \"result\": [\n    {\n      \"uuid\": \"abc123-def456-...\",\n      \"status\": \"active\",\n      \"currency_code\": \"USDT\",\n      \"balance\": \"1250.50\",\n      \"balance_usd\": \"1250.50\",\n      \"locked_balance\": \"0.00\"\n    },\n    {\n      \"uuid\": \"def456-abc789-...\",\n      \"status\": \"active\",\n      \"currency_code\": \"BTC\",\n      \"balance\": \"0.01320000\",\n      \"balance_usd\": \"1251.20\",\n      \"locked_balance\": \"0.00000000\"\n    }\n  ]\n}\n```\n\n> Use your project UUID and the endpoint-appropriate API key from the merchant dashboard.\n\n#### Interactive request: `GET /v1/balance`"
+  },
+  {
+    "slug": "exchange-rates",
+    "locale": "zh",
+    "title": "汇率",
+    "description": "用于获取法币与加密货币之间当前汇率的公共端点。",
+    "headings": [
+      {
+        "level": 2,
+        "text": "获取汇率",
+        "slug": "get-exchange-rates"
+      },
+      {
+        "level": 3,
+        "text": "响应示例",
+        "slug": "response-example"
+      },
+      {
+        "level": 3,
+        "text": "如何读取结果",
+        "slug": "how-to-read-the-result"
+      },
+      {
+        "level": 2,
+        "text": "PHP 示例",
+        "slug": "php-example"
+      },
+      {
+        "level": 2,
+        "text": "cURL 示例",
+        "slug": "curl-example"
+      },
+      {
+        "level": 2,
+        "text": "Crypto pair prices",
+        "slug": "crypto-pair-prices"
+      },
+      {
+        "level": 3,
+        "text": "Response example",
+        "slug": "prices-response-example"
+      },
+      {
+        "level": 3,
+        "text": "Response fields",
+        "slug": "prices-response-fields"
+      },
+      {
+        "level": 3,
+        "text": "cURL example",
+        "slug": "prices-curl-example"
+      }
+    ],
+    "markdown": "汇率端点返回所有支持币种之间的当前汇率矩阵 — 包括法币（USD、EUR、RUB 等）和加密货币（BTC、ETH、USDT 等）。\n\n> **INFO:** 这是一个**公共端点**。无需身份验证，也不需要 `project` 或 `sign` 请求头。\n\n## 获取汇率\n\n`GET /v1/exchange-rates`\n\n### 响应示例\n\n```json\n{\n  \"state\": 0,\n  \"result\": {\n    \"USD\": {\n      \"USD\": \"1.00000000\",\n      \"EUR\": \"0.86090000\",\n      \"RUB\": \"78.32190000\",\n      \"BTC\": \"0.00001055\",\n      \"USDT\": \"1.00000000\"\n    },\n    \"BTC\": {\n      \"USD\": \"94786.69000000\",\n      \"EUR\": \"81589.12000000\",\n      \"ETH\": \"29.02345678\",\n      \"USDT\": \"94786.69000000\"\n    }\n  }\n}\n```\n\n### 如何读取结果\n\n响应是一个嵌套对象：`result[FROM][TO]` 表示 1 单位 `FROM` 兑换为 `TO` 的汇率。\n\n- `result[\"USD\"][\"RUB\"] = 78.32` 表示 1 USD = 78.32 RUB\n- `result[\"BTC\"][\"USD\"] = 94786.69` 表示 1 BTC = $94,786.69\n\n## PHP 示例\n\n```php\n<?php\n$ch = curl_init('https://api.2328.io/api/v1/exchange-rates');\ncurl_setopt_array($ch, [ CURLOPT_RETURNTRANSFER => true ]);\n\n$response = json_decode(curl_exec($ch), true);\n\nif ($response['state'] === 0) {\n    $rates = $response['result'];\n    $rubAmount = bcmul(100, $rates['USD']['RUB'], 2);\n    echo \"100 USD = {$rubAmount} RUB\\n\";\n}\n```\n\n## cURL 示例\n\n```bash\ncurl https://api.2328.io/api/v1/exchange-rates\n```\n\n> **WARNING:** 汇率会频繁更新，但不保证可用于交易。请始终在创建支付或提现之前重新获取汇率，以最大限度减少滑点。\n\n## Crypto pair prices\n\n`GET /v1/prices`\n\nPublic price feed for cryptocurrency pairs. No authentication required.\n\nReturns all supported pairs — direct coin→USDT pairs and synthetic cross-pairs via USDT (e.g. TRX→TON). Price already includes the platform markup.\n\n### Response example\n\n```json\n[\n  {\"from\": \"BTC\",  \"to\": \"USDT\", \"price\": \"105234.5\"},\n  {\"from\": \"ETH\",  \"to\": \"USDT\", \"price\": \"3812.08\"},\n  {\"from\": \"USDT\", \"to\": \"USDC\", \"price\": \"1.0012\"},\n  {\"from\": \"TRX\",  \"to\": \"TON\",  \"price\": \"0.000834\"}\n]\n```\n\n### Response fields\n\n| Field | Type | Description |\n|-------|------|-------------|\n| `from` | string | Source currency |\n| `to` | string | Target currency |\n| `price` | string | Rate: how many `to` units per 1 `from` unit |\n\n### cURL example\n\n```bash\ncurl https://api.2328.io/api/v1/prices\n```"
+  }
+]
